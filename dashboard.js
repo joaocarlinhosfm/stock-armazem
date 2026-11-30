@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// dashboard.js — Gestão Armazém v6.84
+// dashboard.js — Gestão Armazém v6.91
 // Dashboard v4: snapshots diários (/dash-snapshots), KPIs, alertas, gráfico de
 // evolução a 14 dias, garrafas de gases refrigerantes e listas clicáveis.
 //
@@ -104,19 +104,13 @@ const _DV_METRICS = [
     { key: 'alocadas',     tab: 'Ferramentas', title: 'Ferramentas fora',    tone: 'info', upBad: false },
 ];
 
-// Ícones (24×24, traço) — Lucide
-const _DV_ICO = {
-    pat:     '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
-    tool:    '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    gas:     '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
-    box:     '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
-    truck:   '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
-    check:   '<path d="M20 6 9 17l-5-5"/>',
-    chev:    '<path d="m9 18 6-6-6-6"/>',
-    refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+// Mapeamento de ícones do Dashboard para icons.js
+const _DV_ICO_MAP = {
+    pat: 'clipboard', tool: 'wrench', gas: 'flask', box: 'box',
+    truck: 'truck', check: 'check', chev: 'chevron-right', refresh: 'refresh',
 };
 function _dvIco(name, size = 18) {
-    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_DV_ICO[name] || ''}</svg>`;
+    return ico(_DV_ICO_MAP[name] || name, { size, strokeWidth: 2 });
 }
 
 // ── Histórico (snapshots) ────────────────────────────────────────────────────

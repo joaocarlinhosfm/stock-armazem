@@ -532,7 +532,7 @@ function _renderMapPinSheet(pats) {
     }
     if (urgentes.length > 0) {
         const b = $el('span', { className: 'map-pin-badge urgente' });
-        b.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>${urgentes.length} urgente${urgentes.length !== 1 ? 's' : ''}`;
+        b.innerHTML = `${ico('alert-circle', { size: 10, strokeWidth: 2.6 })}${urgentes.length} urgente${urgentes.length !== 1 ? 's' : ''}`;
         badgesEl.appendChild(b);
     }
 
@@ -557,10 +557,10 @@ function _renderMapPinSheet(pats) {
             const summary = $el('div', { className: 'map-pin-pat-summary' });
             summary.innerHTML = `
                 <div class="map-pin-pat-top">
-                    <span class="map-pin-pat-num">PAT ${pat.numero || '—'}</span>
+                    <span class="map-pin-pat-num">PAT ${escapeHtml(pat.numero || '—')}</span>
                     <span class="map-pin-pat-age${urgente ? ' urgente' : ''}">${diasLbl}</span>
                     <span class="map-pin-pat-chevron${isExpanded ? ' open' : ''}">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        ${ico('chevron-down', { size: 14, strokeWidth: 2.4 })}
                     </span>
                 </div>`;
             summary.onclick = () => {
@@ -602,7 +602,7 @@ function _buildPatDetail([id, pat], allPats) {
 
     // Botão levantar com confirmação
     const levBtn = $el('button', { className: 'map-pin-lev-btn' });
-    levBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Dar como levantado`;
+    levBtn.innerHTML = `${ico('check', { size: 11, strokeWidth: 3, color: 'white' })} Dar como levantado`;
     // marcarPatLevantado já tem a sua confirmação (com o stock a descontar) —
     // antes havia duas confirmações seguidas e o mapa actualizava antes da 2ª.
     levBtn.onclick = () => marcarPatLevantado(id, {
@@ -675,7 +675,7 @@ async function expandPatMap() {
     if (loadingTxt) loadingTxt.textContent   = 'A preparar mapa...';
     if (!container) return;
 
-    const headerH     = $id('app-header')?.offsetHeight || 60;
+    const headerH     = ($id('app-header') || document.querySelector('header'))?.offsetHeight || 60;
     const mapHeaderEl = document.querySelector('.pat-map-header');
     await _sleep(60);
     const mapHeaderH  = mapHeaderEl ? mapHeaderEl.offsetHeight : 80;
@@ -849,7 +849,7 @@ async function openPatMap() {
 
     // Calcular altura disponível directamente via viewport
     // vh - header (~60px) - topbar da vista (~80px) - padding bottom
-    const headerEl = $id('app-header');
+    const headerEl = $id('app-header') || document.querySelector('header');
     const headerH  = headerEl ? headerEl.offsetHeight : 60;
     const mapHeaderEl = document.querySelector('.pat-map-header');
     await _sleep(50); // um tick para o DOM pintar

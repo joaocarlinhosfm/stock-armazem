@@ -276,7 +276,7 @@ function _siRenderPreview() {
     if (!prev || !p) return;
     const nothing = p.updates.length === 0 && p.creates.length === 0;
 
-    let html = `<div class="si-file">📄 ${escapeHtml(_SI.fileName)}</div>
+    let html = `<div class="si-file">${ico('file-text', { size: 15, strokeWidth: 2 })} ${escapeHtml(_SI.fileName)}</div>
     <div class="si-summary">
         <div class="si-chip si-chip-upd"><b>${p.updates.length}</b><span>A atualizar</span></div>
         <div class="si-chip si-chip-new"><b>${p.creates.length}</b><span>Novos</span></div>

@@ -12,9 +12,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=Fraunces:wght@500;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="base.css?v=6.90">
-    <link rel="stylesheet" href="stock.css?v=6.90">
-    <link rel="stylesheet" href="operacoes.css?v=6.90">
+    <link rel="stylesheet" href="base.css?v=6.91">
+    <link rel="stylesheet" href="stock.css?v=6.91">
+    <link rel="stylesheet" href="operacoes.css?v=6.91">
 </head>
 <body>
 
@@ -82,7 +82,7 @@
                 <div class="ls-field" id="ls-field-user">
                     <label class="ls-label" for="ls-username">Utilizador</label>
                     <div class="ls-input-wrap">
-                        <svg class="ls-input-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg>
+                        <span data-ico="user" data-size="18" class="ls-input-icon"></span>
                         <input id="ls-username" type="text" class="ls-input" placeholder=""
                             autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required
                             oninput="lsFieldUpdate(this,'ls-field-user')" onfocus="lsFieldUpdate(this,'ls-field-user')" onblur="lsFieldUpdate(this,'ls-field-user')">
@@ -91,12 +91,12 @@
                 <div class="ls-field" id="ls-field-pass">
                     <label class="ls-label" for="ls-password">Password</label>
                     <div class="ls-input-wrap">
-                        <svg class="ls-input-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>
+                        <span data-ico="lock" data-size="18" class="ls-input-icon"></span>
                         <input id="ls-password" type="password" class="ls-input" placeholder=""
                             autocomplete="current-password" required
                             oninput="lsFieldUpdate(this,'ls-field-pass')" onfocus="lsFieldUpdate(this,'ls-field-pass')" onblur="lsFieldUpdate(this,'ls-field-pass')">
                         <button type="button" class="ls-eye-btn" onclick="toggleLoginPassword()" tabindex="-1" aria-label="Mostrar password">
-                            <svg id="ls-eye-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg>
+                            <span data-ico="eye" data-size="18" id="ls-eye-icon"></span>
                         </button>
                     </div>
                 </div>
@@ -107,13 +107,13 @@
                     <div class="ls-btn-spinner hidden" id="ls-spinner"></div>
                 </button>
             </form>
-            <div class="ls-version">v6.90 · Gestão Armazém</div>
+            <div class="ls-version">v6.91 · Gestão Armazém</div>
         </div>
     </div>
 
     <!-- Banner offline -->
     <div id="offline-banner">
-        <span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 3.636a1 1 0 010 1.414 7 7 0 000 9.9 1 1 0 11-1.414 1.414 9 9 0 010-12.728 1 1 0 011.414 0zm9.9 0a1 1 0 011.414 0 9 9 0 010 12.728 1 1 0 01-1.414-1.414 7 7 0 000-9.9 1 1 0 010-1.414zM7.879 6.464a1 1 0 010 1.414 3 3 0 000 4.243 1 1 0 11-1.415 1.414 5 5 0 010-7.07 1 1 0 011.415 0zm4.242 0a1 1 0 011.415 0 5 5 0 010 7.072 1 1 0 01-1.415-1.415 3 3 0 000-4.242 1 1 0 010-1.415zM10 9a1 1 0 011 1v.01a1 1 0 11-2 0V10a1 1 0 011-1z" clip-rule="evenodd"/></svg> Sem ligação — as alterações serão guardadas e sincronizadas quando voltar online</span>
+        <span><span data-ico="wifi-off" data-size="16" data-stroke="2"></span> Sem ligação — as alterações serão guardadas e sincronizadas quando voltar online</span>
         <span id="offline-pending-count"></span>
     </div>
 
@@ -167,15 +167,15 @@
             <span class="header-view-badge" id="header-page-title">Dashboard</span>
             <div class="header-avatar-wrap" id="header-avatar-wrap">
                 <button id="header-avatar" class="header-avatar-btn" onclick="toggleAvatarMenu()" aria-label="Menu utilizador">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+                    <span data-ico="user" data-size="16" data-stroke="2" data-color="white"></span>
                 </button>
                 <div id="avatar-dropdown" class="avatar-dropdown" aria-hidden="true">
                     <button class="avatar-dd-item" onclick="closeAvatarMenu(); nav('view-admin')" data-manager-only aria-label="Ir para Administração">
-                        <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>
+                        <span data-ico="settings" data-size="15"></span>
                         Definições
                     </button>
                     <button class="avatar-dd-item" onclick="closeAvatarMenu(); openSwitchRoleModal()" aria-label="Mudar utilizador">
-                        <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg>
+                        <span data-ico="user" data-size="15"></span>
                         Mudar utilizador
                     </button>
                 </div>
@@ -190,28 +190,28 @@
         <nav id="side-menu">
             <div class="menu-header">
                 <span class="menu-header-brand">Gestão Armazém</span>
-                <button id="close-menu" onclick="toggleMenu()" aria-label="Fechar menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="2" y1="2" x2="14" y2="14"/><line x1="14" y1="2" x2="2" y2="14"/></svg></button>
+                <button id="close-menu" onclick="toggleMenu()" aria-label="Fechar menu"><span data-ico="close" data-size="16" data-stroke="2.2"></span></button>
             </div>
             
             <ul class="menu-items">
                 <li class="menu-group-label">Geral</li>
-                <li id="nav-dashboard" onclick="nav('view-dashboard')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zm6-4a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zm6-3a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z"/></svg></span> Dashboard</li>
+                <li id="nav-dashboard" onclick="nav('view-dashboard')"><span><span data-ico="dashboard" data-size="18" data-ico-active="filled"></span></span> Dashboard</li>
 
                 <li class="menu-group-divider"></li>
                 <li class="menu-group-label">Operações</li>
-                <li id="nav-pedidos" onclick="nav('view-pedidos')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg></span> Pedidos PAT</li>
-                <li id="nav-search" class="active" onclick="nav('view-search')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg></span> Consultar Stock</li>
-                <li id="nav-encomendas" onclick="nav('view-encomendas')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/></svg></span> Encomendas</li>
-                <li id="nav-guias" onclick="nav('view-guias')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V4a2 2 0 00-2-2H5zm3 5a1 1 0 000 2h4a1 1 0 100-2H8zm-1 5a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1zm1 3a1 1 0 100 2h4a1 1 0 100-2H8z" clip-rule="evenodd"/></svg></span> Guias Técnicos <span class="guias-count-badge" style="display:none"></span></li>
-                <li id="nav-tools" onclick="nav('view-tools')"><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg></span> Ferramentas</li>
+                <li id="nav-pedidos" onclick="nav('view-pedidos')"><span><span data-ico="clipboard" data-size="18" data-ico-active="filled"></span></span> Pedidos PAT</li>
+                <li id="nav-search" class="active" onclick="nav('view-search')"><span><span data-ico="search" data-size="18" data-ico-active="filled"></span></span> Consultar Stock</li>
+                <li id="nav-encomendas" onclick="nav('view-encomendas')"><span><span data-ico="box" data-size="18" data-ico-active="filled"></span></span> Encomendas</li>
+                <li id="nav-guias" onclick="nav('view-guias')"><span><span data-ico="file-text" data-size="18" data-ico-active="filled"></span></span> Guias Técnicos <span class="guias-count-badge" style="display:none"></span></li>
+                <li id="nav-tools" onclick="nav('view-tools')"><span><span data-ico="wrench" data-size="18" data-ico-active="filled"></span></span> Ferramentas</li>
 
                 <li class="menu-group-divider"></li>
                 <li class="menu-group-label">Inventário</li>
-                <li id="nav-register" onclick="nav('view-register')" data-manager-only><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clip-rule="evenodd"/></svg></span> Novo Produto</li>
-                <li id="nav-bulk" onclick="nav('view-bulk')" data-manager-only><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/></svg></span> Catalogar Lote</li>
+                <li id="nav-register" onclick="nav('view-register')" data-manager-only><span><span data-ico="plus-square" data-size="18"></span></span> Novo Produto</li>
+                <li id="nav-bulk" onclick="nav('view-bulk')" data-manager-only><span><span data-ico="box" data-size="18"></span></span> Catalogar Lote</li>
 
                 <hr class="menu-divider">
-                <li id="nav-admin" onclick="nav('view-admin')" data-manager-only><span><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg></span> Administração</li>
+                <li id="nav-admin" onclick="nav('view-admin')" data-manager-only><span><span data-ico="settings" data-size="18" data-ico-active="filled"></span></span> Administração</li>
             </ul>
             
             <div class="menu-footer">
@@ -226,11 +226,11 @@
         <div id="view-search" class="view active">
             <div class="search-container">
                 <div class="search-input-wrap">
-                    <svg class="search-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <span data-ico="search" data-size="16" data-stroke="2" class="search-input-icon"></span>
                     <input type="search" id="inp-search" placeholder="Pesquisar por ref., nome ou local..."
                         name="search_q" autocomplete="off" data-lpignore="true" data-form-type="other"
                         autocorrect="off" autocapitalize="none" spellcheck="false">
-                    <button type="button" id="inp-search-clear" class="search-clear-btn hidden" onclick="clearSearch()" title="Limpar" aria-label="Limpar pesquisa"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="3" x2="13" y2="13"/><line x1="13" y1="3" x2="3" y2="13"/></svg></button>
+                    <button type="button" id="inp-search-clear" class="search-clear-btn hidden" onclick="clearSearch()" title="Limpar" aria-label="Limpar pesquisa"><span data-ico="close" data-size="13" data-stroke="2.2"></span></button>
                 </div>
                 <div class="sort-select-wrap" data-manager-only>
                     <span class="sort-select-lbl">Ordenar</span>
@@ -244,7 +244,7 @@
                     </select>
                 </div>
                 <button type="button" id="btn-refresh" onclick="forceRefresh()" title="Atualizar stock" aria-label="Atualizar stock">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    <span data-ico="refresh" data-size="17" data-stroke="2.1"></span>
                 </button>
             </div>
             <div class="stock-filter-row" id="stock-filters">
@@ -272,20 +272,15 @@
                         <div class="pat-toolbar-actions">
                             <!-- Levantar encomenda (novo) -->
                             <button class="btn-icon-toolbar" id="btn-levantar-enc" onclick="openLevantarModal()" title="Levantar encomenda" aria-label="Levantar encomenda" data-manager-only>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M9 11l3 3L22 4"/>
-                                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-                                </svg>
+                                <span data-ico="check-square" data-size="18" data-stroke="2"></span>
                             </button>
                             <!-- Mapa de pedidos (mobile only — desktop tem painel lateral) -->
                             <button class="btn-icon-toolbar pat-map-btn-mobile" onclick="openPatMap()" title="Ver pedidos no mapa" aria-label="Ver pedidos no mapa" id="btn-pat-map">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                                <span data-ico="map" data-size="18" data-stroke="2"></span>
                             </button>
                             <!-- Câmera OCR -->
                             <button class="btn-primary pat-add-btn" onclick="openPatModal()" data-manager-only aria-label="Novo Pedido PAT">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
-                                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                                </svg>
+                                <span data-ico="plus" data-size="14" data-stroke="2.5"></span>
                                 <span class="pat-add-label-mobile">Novo</span>
                                 <span class="pat-add-label-desktop">Novo Pedido</span>
                             </button>
@@ -331,7 +326,7 @@
                     </div>
                     <div id="pat-map-panel-container" class="pat-map-panel-container"></div>
                     <button class="pat-map-panel-expand" onclick="expandPatMap()">
-                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                        <span data-ico="expand" data-size="14" data-stroke="2"></span>
                         Expandir Mapa
                     </button>
                 </div>
@@ -346,13 +341,11 @@
                     <h2 class="dash-view-title">Encomendas</h2>
                     <div class="enc-toolbar-actions">
                         <label class="btn-icon-toolbar" for="enc-pdf-file" title="Importar PDF de encomenda" id="enc-pdf-label" data-manager-only>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                            <span data-ico="file-plus" data-size="15" data-stroke="2.1"></span>
                         </label>
                         <input type="file" id="enc-pdf-file" accept="application/pdf" style="display:none" onchange="encImportPdf(this)">
                         <button class="btn-primary enc-add-btn" onclick="openNovaEncomenda()" data-manager-only aria-label="Nova Encomenda">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="15" height="15" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                            </svg>
+                            <span data-ico="plus" data-size="15" data-stroke="2.5"></span>
                             Nova Encomenda
                         </button>
                     </div>
@@ -362,7 +355,7 @@
                     <button class="enc-filter-btn" data-filter="parcial" onclick="encFilterSet(this,'parcial')">Parciais<span class="enc-filter-n" id="enc-n-parcial"></span></button>
                     <button class="enc-filter-btn" data-filter="recebida" onclick="encFilterSet(this,'recebida')">Completas<span class="enc-filter-n" id="enc-n-recebida"></span></button>
                     <button class="enc-filter-btn enc-filter-produtos" id="enc-btn-produtos" onclick="encToggleProdutosView(this)">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                        <span data-ico="dashboard" data-size="13" data-stroke="2.1"></span>
                         Produtos
                     </button>
                 </div>
@@ -377,13 +370,11 @@
                     <h2 class="dash-view-title">Guias Técnicos</h2>
                     <div class="guias-toolbar-actions">
                         <label class="btn-icon-toolbar" for="guia-pdf-file" title="Importar PDF de guia" id="guia-pdf-label" data-manager-only>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                            <span data-ico="file-plus" data-size="15" data-stroke="2.1"></span>
                         </label>
                         <input type="file" id="guia-pdf-file" accept="application/pdf" style="display:none" onchange="guiaImportPdf(this)">
                         <button class="btn-primary guias-add-btn" onclick="openNovaGuia()" data-manager-only aria-label="Nova Guia">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                            </svg>
+                            <span data-ico="plus" data-size="13" data-stroke="2.4"></span>
                             Nova Guia
                         </button>
                     </div>
@@ -409,7 +400,7 @@
                     <div class="tools-header-sub" id="tools-header-sub"></div>
                 </div>
                 <button type="button" class="btn-timeline" onclick="openToolTimeline()" title="Ver timeline">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span data-ico="clock" data-size="14" data-stroke="2.1"></span>
                     Timeline
                 </button>
             </div>
@@ -429,13 +420,13 @@
                 </button>
             </div>
             <div class="tools-search-wrap">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--text-muted);flex-shrink:0"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span data-ico="search" data-size="16" data-stroke="2" style="color:var(--text-muted);flex-shrink:0"></span>
                 <input type="search" id="inp-tools-search" class="tools-search-input"
                     placeholder="Pesquisar por nº, nome ou técnico..."
                     name="tools_search_q" autocomplete="off" data-lpignore="true" data-form-type="other"
                     autocorrect="off" autocapitalize="none" spellcheck="false">
                 <button type="button" id="inp-tools-search-clear" class="tools-search-clear hidden" onclick="toolsSearchClear()" aria-label="Limpar pesquisa">
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="3" x2="13" y2="13"/><line x1="13" y1="3" x2="3" y2="13"/></svg>
+                    <span data-ico="close" data-size="14" data-stroke="2.2"></span>
                 </button>
             </div>
             <div class="tools-filter-row">
@@ -453,12 +444,12 @@
                 <div class="pat-map-header-left">
                     <div class="pat-map-back-row">
                         <button class="pat-map-back-btn" onclick="closePatMap()">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+                            <span data-ico="chevron-left" data-size="16" data-stroke="2.4"></span>
                             Pedidos PAT
                         </button>
                     </div>
                     <div class="pat-map-title-row">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                        <span data-ico="map" data-size="15" data-stroke="2.1"></span>
                         <span class="pat-map-title">Pedidos Pendentes</span>
                         <span id="pat-map-subtitle" class="pat-map-subtitle"></span>
                     </div>
@@ -469,7 +460,7 @@
                 <span id="pat-map-loading-text">A carregar pedidos...</span>
             </div>
             <div id="pat-map-error" class="pat-map-error" style="display:none">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span data-ico="alert-circle" data-size="24" data-stroke="2"></span>
                 <span id="pat-map-error-text">Erro ao carregar o mapa.</span>
             </div>
             <div id="pat-map-container"></div>
@@ -575,7 +566,7 @@
                 <div class="form-group"><label for="bulk-notas">NOTAS (opcional)</label><textarea id="bulk-notas" class="blue-input textarea-input" placeholder="Observações..." rows="2" oninput="this.value=this.value.toUpperCase()"></textarea></div>
                 <button type="submit" class="btn-primary">Adicionar ao Lote</button>
             </form>
-            <button class="btn-close-batch" onclick="closeBatch()" id="btn-close-batch" aria-label="Fechar lote"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/></svg> Fechar Lote</button>
+            <button class="btn-close-batch" onclick="closeBatch()" id="btn-close-batch" aria-label="Fechar lote"><span data-ico="box" data-size="17" data-stroke="2"></span> Fechar Lote</button>
         </div>
 
         <div id="view-admin" class="view">
@@ -587,37 +578,37 @@
 
                 <span class="admin-tab-section">Gestão</span>
                 <button class="admin-tab active" id="tab-workers" onclick="switchAdminTab('workers')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(37,99,235,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#2563eb"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(37,99,235,0.10)"><span data-ico="users" data-size="16" data-stroke="2" data-color="#2563eb"></span></span>
                     Funcionários
                 </button>
                 <button class="admin-tab" id="tab-tools" onclick="switchAdminTab('tools')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(217,119,6,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#d97706"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1.414 0L3 3.586l-.707-.707a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0L5 4.414l1 1-5.293 5.293a1 1 0 000 1.414l4 4a1 1 0 001.414 0L17 5.414a1 1 0 000-1.414l-2-2A1 1 0 0014.586 2L13 3.586l-1-1A1 1 0 0010.586 2L9 3.586 7.414 2H7a1 1 0 00-.707.293L6 2zm2 3.414l5.293 5.293-2.586 2.586L5.414 7.707 8 5.414z" clip-rule="evenodd"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(217,119,6,0.10)"><span data-ico="wrench" data-size="16" data-stroke="2" data-color="#d97706"></span></span>
                     Ferramentas
                 </button>
                 <button class="admin-tab" id="tab-clientes" onclick="switchAdminTab('clientes')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#16a34a"><path d="M3 1a1 1 0 000 2h1.22l.305 1.222a.997.997 0 00.01.042l1.358 5.43-.893.892C3.74 11.846 4.632 14 6.414 14H15a1 1 0 000-2H6.414l1-1H14a1 1 0 00.894-.553l3-6A1 1 0 0017 3H6.28l-.31-1.243A1 1 0 005 1H3z"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><span data-ico="store" data-size="16" data-stroke="2" data-color="#16a34a"></span></span>
                     Clientes
                 </button>
                 <button class="admin-tab" id="tab-stockimport" onclick="switchAdminTab('stockimport')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(2,132,199,0.10)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(2,132,199,0.10)"><span data-ico="file-up" data-size="16" data-stroke="2" data-color="#0284c7"></span></span>
                     Importar Stock
                 </button>
 
                 <span class="admin-tab-sep"></span>
                 <span class="admin-tab-section">Sistema</span>
                 <button class="admin-tab" id="tab-users" onclick="switchAdminTab('users')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(124,58,237,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#7c3aed"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(124,58,237,0.10)"><span data-ico="lock" data-size="16" data-stroke="2" data-color="#7c3aed"></span></span>
                     Utilizadores
                 </button>
                 <button class="admin-tab" id="tab-settings" onclick="switchAdminTab('settings')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(100,116,139,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#64748b"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(100,116,139,0.10)"><span data-ico="settings" data-size="16" data-stroke="2" data-color="#64748b"></span></span>
                     Definições
                 </button>
 
                 <span class="admin-tab-sep"></span>
                 <span class="admin-tab-section">Análise</span>
                 <button class="admin-tab" id="tab-relatorio" onclick="switchAdminTab('relatorio')">
-                    <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><svg width="16" height="16" viewBox="0 0 20 20" fill="#16a34a"><path fill-rule="evenodd" d="M3 3a1 1 0 000 2v8a2 2 0 002 2h2.586l-1.293 1.293a1 1 0 101.414 1.414L10 15.414l2.293 2.293a1 1 0 001.414-1.414L12.414 15H15a2 2 0 002-2V5a1 1 0 100-2H3zm11 4a1 1 0 10-2 0v4a1 1 0 102 0V7zm-3 1a1 1 0 10-2 0v3a1 1 0 102 0V8zM8 9a1 1 0 00-2 0v2a1 1 0 102 0V9z" clip-rule="evenodd"/></svg></span>
+                    <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><span data-ico="bar-chart" data-size="16" data-stroke="2" data-color="#16a34a"></span></span>
                     Relatórios
                 </button>
             </div>
@@ -634,7 +625,7 @@
                 </div>
                 <div class="admin-ws-card">
                     <div class="admin-ws-card-hdr">
-                        <div class="admin-ws-card-icon" style="background:#eff6ff"><svg viewBox="0 0 20 20" fill="#2563eb"><path fill-rule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clip-rule="evenodd"/></svg></div>
+                        <div class="admin-ws-card-icon" style="background:#eff6ff"><span data-ico="plus" data-size="15" data-stroke="2.4" data-color="#2563eb"></span></div>
                         <div>
                             <div class="admin-ws-card-title">Adicionar funcionário</div>
                             <div class="admin-ws-card-desc">Cria um novo registo na equipa</div>
@@ -647,7 +638,7 @@
                 </div>
                 <div class="admin-ws-card">
                     <div class="admin-ws-card-hdr">
-                        <div class="admin-ws-card-icon" style="background:#eff6ff"><svg viewBox="0 0 20 20" fill="#2563eb"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/></svg></div>
+                        <div class="admin-ws-card-icon" style="background:#eff6ff"><span data-ico="users" data-size="15" data-stroke="2" data-color="#2563eb"></span></div>
                         <div class="admin-ws-card-title">Equipa</div>
                         <span class="admin-ws-card-badge" id="workers-count-badge"></span>
                     </div>
@@ -663,7 +654,7 @@
                 </div>
                 <div class="admin-ws-card">
                     <div class="admin-ws-card-hdr">
-                        <div class="admin-ws-card-icon" style="background:#fff7ed"><svg viewBox="0 0 20 20" fill="#d97706"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1.414 0L3 3.586l-.707-.707a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0L5 4.414l1 1-5.293 5.293a1 1 0 000 1.414l4 4a1 1 0 001.414 0L17 5.414a1 1 0 000-1.414l-2-2A1 1 0 0014.586 2L13 3.586l-1-1A1 1 0 0010.586 2L9 3.586 7.414 2H7a1 1 0 00-.707.293L6 2zm2 3.414l5.293 5.293-2.586 2.586L5.414 7.707 8 5.414z" clip-rule="evenodd"/></svg></div>
+                        <div class="admin-ws-card-icon" style="background:#fff7ed"><span data-ico="wrench" data-size="15" data-stroke="2" data-color="#d97706"></span></div>
                         <div>
                             <div class="admin-ws-card-title">Registar ferramenta</div>
                             <div class="admin-ws-card-desc">Adiciona uma nova ferramenta ao sistema</div>
@@ -691,7 +682,7 @@
                     <strong>Coluna A:</strong> Nº &nbsp;·&nbsp; <strong>Coluna B:</strong> Nome</p>
                     <div class="clientes-btn-row">
                         <label class="btn-primary clientes-import-btn" for="clientes-xlsx-input">
-                            <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg>
+                            <span data-ico="folder" data-size="14" data-stroke="2"></span>
                             Importar
                         </label>
                     </div>
@@ -715,7 +706,7 @@
                     (Preço, Total e Tipo são ignorados). Antes de gravar vês uma pré-visualização.</p>
                     <div class="clientes-btn-row">
                         <label class="btn-primary clientes-import-btn" for="si-file-input">
-                            <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg>
+                            <span data-ico="folder" data-size="14" data-stroke="2"></span>
                             Escolher Excel
                         </label>
                     </div>
@@ -755,7 +746,7 @@
                         <label class="enc-label">Password</label>
                         <input id="new-user-pass" class="blue-input" type="password" placeholder="Password do utilizador">
                     </div>
-                    <button class="btn-primary" style="margin-top:4px" onclick="createUser()"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clip-rule="evenodd"/></svg> Criar utilizador</button>
+                    <button class="btn-primary" style="margin-top:4px" onclick="createUser()"><span data-ico="plus" data-size="16" data-stroke="2.4"></span> Criar utilizador</button>
                 </div>
 
                 <div class="settings-group-label">UTILIZADORES ACTIVOS</div>
@@ -777,18 +768,18 @@
                     </div>
                     <div class="theme-dropdown-wrap" id="theme-dropdown-wrap">
                         <button class="theme-dropdown-btn" id="theme-dropdown-btn" onclick="toggleThemeDropdown()">
-                            <span id="theme-dropdown-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"/></svg></span>
+                            <span id="theme-dropdown-icon"><span data-ico="sun" data-size="16" data-stroke="2"></span></span>
                             <span id="theme-dropdown-label">Claro</span>
                             <span class="theme-dropdown-arrow">›</span>
                         </button>
                         <div class="theme-menu" id="theme-menu">
                             <button class="theme-option" data-theme="light" onclick="setTheme('light')">
-                                <span class="theme-option-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"/></svg></span>
+                                <span class="theme-option-icon"><span data-ico="sun" data-size="16" data-stroke="2"></span></span>
                                 <span class="theme-option-label">Claro</span>
                                 <span class="theme-option-check">✓</span>
                             </button>
                             <button class="theme-option" data-theme="dark" onclick="setTheme('dark')">
-                                <span class="theme-option-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/></svg></span>
+                                <span class="theme-option-icon"><span data-ico="moon" data-size="16" data-stroke="2"></span></span>
                                 <span class="theme-option-label">Escuro</span>
                                 <span class="theme-option-check">✓</span>
                             </button>
@@ -803,7 +794,7 @@
                     </div>
                     <button class="btn-settings-action" onclick="openGimgSettings()">
                         Configurar
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                        <span data-ico="chevron-right" data-size="12" data-stroke="2.4"></span>
                     </button>
                 </div>
 
@@ -815,7 +806,7 @@
                     </div>
                     <button class="btn-settings-action" onclick="openOcrSettings()">
                         Configurar
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                        <span data-ico="chevron-right" data-size="12" data-stroke="2.4"></span>
                     </button>
                 </div>
                 <div class="settings-item">
@@ -843,7 +834,7 @@
                     </div>
                     <button class="btn-settings-action" id="dedup-btn" onclick="runDedup()">
                         Varrer
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                        <span data-ico="chevron-right" data-size="12" data-stroke="2.4"></span>
                     </button>
                 </div>
 
@@ -898,7 +889,7 @@
                     </div>
                     <button class="btn-settings-action" onclick="openWeightCalc()">
                         Abrir
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                        <span data-ico="chevron-right" data-size="12" data-stroke="2.4"></span>
                     </button>
                 </div>
 
@@ -914,17 +905,17 @@
                     <div class="rel-hero-top">
                         <span class="rel-hero-label">Relatório operacional</span>
                         <button class="rel-fechar-btn" id="rel-fechar-btn" onclick="relFecharMes()" aria-label="Fechar mês">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v14a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <span data-ico="save" data-size="13" data-stroke="2.1"></span>
                             Fechar mês
                         </button>
                     </div>
                     <div class="rel-month-nav">
                         <button class="rel-month-arr" onclick="relMoveMonth(-1)" aria-label="Mês anterior">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+                            <span data-ico="chevron-left" data-size="14" data-stroke="2.4"></span>
                         </button>
                         <span class="rel-month-label" id="rel-month-label">—</span>
                         <button class="rel-month-arr" onclick="relMoveMonth(1)" aria-label="Próximo mês">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            <span data-ico="chevron-right" data-size="14" data-stroke="2.4"></span>
                         </button>
                     </div>
                     <div class="relx-range-row">
@@ -966,19 +957,13 @@
     <div id="bnav-add-menu" class="bnav-add-menu" aria-hidden="true">
         <button class="bnav-add-option" onclick="bnavAddChoose('view-register')">
             <span class="bnav-add-option-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="3"/>
-                    <line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
-                </svg>
+                <span data-ico="plus-square" data-size="18" data-stroke="2"></span>
             </span>
             <span class="bnav-add-option-label">Novo Produto</span>
         </button>
         <button class="bnav-add-option" onclick="bnavAddChoose('view-bulk')">
             <span class="bnav-add-option-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
-                </svg>
+                <span data-ico="box" data-size="18" data-stroke="2"></span>
             </span>
             <span class="bnav-add-option-label">Catalogar Lote</span>
         </button>
@@ -988,56 +973,37 @@
 
     <!-- FAB flutuante — canto inferior direito, acima da nav (estilo Telegram) -->
     <button id="fab-add" class="fab-add-btn" onclick="bnavAddToggle()" data-manager-only aria-label="Adicionar">
-        <svg class="fab-plus-svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
+        <span data-ico="plus" data-size="22" data-stroke="2.4" data-color="white" class="fab-plus-svg"></span>
     </button>
 
     <nav id="bottom-nav">
         <button class="bottom-nav-item" id="bnav-dashboard" onclick="nav('view-dashboard')" aria-label="Dashboard">
             <span class="bnav-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
-                    <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
-                </svg>
+                <span data-ico="dashboard" data-size="22" data-stroke="1.9" data-ico-active="filled"></span>
             </span>
             <span class="bnav-label">Dashboard</span>
         </button>
         <button class="bottom-nav-item active" id="bnav-search" onclick="nav('view-search')" aria-label="Stock">
             <span class="bnav-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
+                <span data-ico="search" data-size="22" data-stroke="1.9" data-ico-active="filled"></span>
             </span>
             <span class="bnav-label">Stock</span>
         </button>
         <button class="bottom-nav-item" id="bnav-pedidos" onclick="nav('view-pedidos')" aria-label="Pedidos PAT">
             <span class="bnav-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                    <line x1="16" y1="13" x2="8" y2="13"/>
-                    <line x1="16" y1="17" x2="8" y2="17"/>
-                    <line x1="10" y1="9" x2="8" y2="9"/>
-                </svg>
+                <span data-ico="clipboard" data-size="22" data-stroke="1.9" data-ico-active="filled"></span>
             </span>
             <span class="bnav-label">Pedidos</span>
         </button>
         <button class="bottom-nav-item" id="bnav-encomendas" onclick="nav('view-encomendas')" aria-label="Encomendas">
             <span class="bnav-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-                    <line x1="12" y1="22.08" x2="12" y2="12"/>
-                </svg>
+                <span data-ico="box" data-size="22" data-stroke="1.9" data-ico-active="filled"></span>
             </span>
             <span class="bnav-label">Encomendas</span>
         </button>
         <button class="bottom-nav-item" id="bnav-tools" onclick="nav('view-tools')" aria-label="Ferramentas">
             <span class="bnav-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-                </svg>
+                <span data-ico="wrench" data-size="22" data-stroke="1.9" data-ico-active="filled"></span>
             </span>
             <span class="bnav-label">Ferramentas</span>
         </button>
@@ -1048,7 +1014,7 @@
     <div id="levantar-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content">
             <div class="modal-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span data-ico="check-square" data-size="20" data-stroke="2.1"></span>
             </div>
             <h3>Levantar PAT</h3>
             <p class="modal-desc" id="levantar-modal-desc">Quem vai levantar?</p>
@@ -1083,7 +1049,7 @@
     <!-- Modal: PAT — criar pedido -->
     <div id="pat-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pat-modal-title">
         <div class="modal-content pat-modal-content">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="clipboard" data-size="18" data-stroke="2"></span></div>
             <h3 id="pat-modal-title">Novo Pedido</h3>
             <input type="hidden" id="pat-edit-id">
 
@@ -1164,7 +1130,7 @@
     <!-- Modal: Entregar ferramenta -->
     <div id="worker-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="worker-modal-title">
         <div class="modal-content">
-            <div class="modal-icon" id="worker-modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1.414 0L3 3.586l-.707-.707a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0L5 4.414l1 1-5.293 5.293a1 1 0 000 1.414l4 4a1 1 0 001.414 0L17 5.414a1 1 0 000-1.414l-2-2A1 1 0 0014.586 2L13 3.586l-1-1A1 1 0 0010.586 2L9 3.586 7.414 2H7a1 1 0 00-.707.293L6 2zm2 3.414l5.293 5.293-2.586 2.586L5.414 7.707 8 5.414z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon" id="worker-modal-icon"><span data-ico="wrench" data-size="18" data-stroke="2"></span></div>
             <h3 id="worker-modal-title">Entregar a quem?</h3>
             <p class="modal-desc" id="worker-modal-tool-name"></p>
             <div id="worker-select-list" class="worker-select-list"></div>
@@ -1177,7 +1143,7 @@
     <div id="product-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content pdm-content">
             <button class="pdm-close" onclick="modalClose('product-detail-modal')" aria-label="Fechar">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <span data-ico="close" data-size="18" data-stroke="2.4"></span>
             </button>
             <div class="pdm-img-wrap" id="pdm-img-wrap">
                 <img id="pdm-img" src="" alt="" onerror="document.getElementById('pdm-img-wrap').style.display='none'">
@@ -1202,11 +1168,11 @@
             </div>
             <div class="pdm-actions" id="pdm-actions">
                 <button class="pdm-btn-edit" id="pdm-btn-edit">
-                    <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg>
+                    <span data-ico="edit" data-size="14" data-stroke="2"></span>
                     Editar
                 </button>
                 <button class="pdm-btn-del" id="pdm-btn-del">
-                    <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                    <span data-ico="trash" data-size="14" data-stroke="2"></span>
                     Apagar
                 </button>
             </div>
@@ -1218,7 +1184,7 @@
     <!-- Modal: Editar produto -->
     <div id="edit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
         <div class="modal-content">
-            <h3 id="edit-modal-title"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg> Editar Produto</h3>
+            <h3 id="edit-modal-title"><span data-ico="edit" data-size="16" data-stroke="2"></span> Editar Produto</h3>
             <form id="form-edit" class="pro-form form-edit-modal" autocomplete="off">
                 <input type="hidden" id="edit-id">
                 <div class="form-group">
@@ -1281,13 +1247,13 @@
                         <div class="img-edit-preview" id="img-edit-preview">
                             <img id="img-edit-thumb" src="" alt="" style="display:none" onerror="this.style.display='none';document.getElementById('img-edit-placeholder').style.display='flex'">
                             <div class="img-edit-placeholder" id="img-edit-placeholder">
-                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                <span data-ico="image" data-size="28" data-stroke="1.5"></span>
                                 <span>Sem imagem</span>
                             </div>
                         </div>
                         <div class="img-edit-controls">
                             <button type="button" class="img-search-btn" id="img-search-btn" onclick="imgSearchAuto()">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                <span data-ico="search" data-size="14" data-stroke="2.2"></span>
                                 Pesquisar imagem
                             </button>
                             <div id="img-search-results" class="img-search-results" style="display:none"></div>
@@ -1328,7 +1294,7 @@
     <!-- Modal: Código duplicado -->
     <div id="dup-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dup-modal-title">
         <div class="modal-content">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="alert-triangle" data-size="18" data-stroke="2"></span></div>
             <h3 id="dup-modal-title">Código já existe</h3>
             <p class="modal-desc" id="dup-modal-desc"></p>
             <button id="dup-confirm-btn" class="btn-primary">Registar mesmo assim</button>
@@ -1339,7 +1305,7 @@
     <!-- Modal: Histórico da ferramenta -->
     <div id="history-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
         <div class="modal-content modal-content-wide">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="clipboard" data-size="18" data-stroke="2"></span></div>
             <h3 id="history-modal-title">Histórico</h3>
             <p class="modal-desc" id="history-modal-tool-name"></p>
             <div id="history-list" class="history-list"></div>
@@ -1351,7 +1317,7 @@
     <!-- Modal: Editar ferramenta (ponto 11) -->
     <div id="edit-tool-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-tool-title">
         <div class="modal-content">
-            <h3 id="edit-tool-title"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg> Editar Ferramenta</h3>
+            <h3 id="edit-tool-title"><span data-ico="edit" data-size="16" data-stroke="2"></span> Editar Ferramenta</h3>
             <form id="form-edit-tool" class="pro-form form-edit-modal" autocomplete="off" novalidate>
                 <input type="hidden" id="edit-tool-id">
                 <div class="form-group">
@@ -1371,7 +1337,7 @@
     <!-- Modal: Inventário — configuração inicial (zonas + opções) -->
     <div id="inv-setup-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="inv-setup-title">
         <div class="modal-content modal-content-wide">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="clipboard" data-size="18" data-stroke="2"></span></div>
             <h3 id="inv-setup-title">Inventário Guiado</h3>
             <p class="modal-desc">Escolhe as zonas a inventariar</p>
 
@@ -1409,7 +1375,7 @@
             <!-- Header -->
             <div class="inv-card-header">
                 <div class="inv-card-header-left">
-                    <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor" style="opacity:.6"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg>
+                    <span data-ico="clipboard" data-size="15" data-stroke="2" style="opacity:.65"></span>
                     <span id="inv-modal-title" class="inv-card-title">Inventário</span>
                     <span id="inv-zone-badge" class="inv-zone-badge"></span>
                 </div>
@@ -1426,10 +1392,10 @@
 
             <!-- Search -->
             <div class="inv-search-bar">
-                <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" style="color:var(--text-muted);flex-shrink:0"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg>
+                <span data-ico="search" data-size="14" data-stroke="2" style="color:var(--text-muted);flex-shrink:0"></span>
                 <input type="text" id="inv-search-input" class="inv-search-input" placeholder="Pesquisar produto..." oninput="invSearchInput(this.value)" autocomplete="off" autocorrect="off" spellcheck="false">
                 <button type="button" id="inv-search-clear" class="inv-search-clear-btn" onclick="invSearchClear()" style="display:none" aria-label="Limpar pesquisa">
-                    <svg width="13" height="13" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+                    <span data-ico="close" data-size="13" data-stroke="2.2"></span>
                 </button>
             </div>
             <div id="inv-search-results" class="inv-search-results" style="display:none"></div>
@@ -1440,7 +1406,7 @@
                 <!-- Photo -->
                 <div class="inv-product-photo" id="inv-product-photo">
                     <div class="inv-photo-placeholder" id="inv-photo-placeholder">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <span data-ico="image" data-size="28" data-stroke="1.5"></span>
                     </div>
                     <img id="inv-photo-img" class="inv-photo-img" src="" alt="" style="display:none" onerror="this.style.display='none';document.getElementById('inv-photo-placeholder').style.display='flex'">
                 </div>
@@ -1479,7 +1445,7 @@
             <!-- Footer links -->
             <div class="inv-footer-links">
                 <button onclick="_openInvSavePartial()" class="inv-footer-btn">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v14a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span data-ico="save" data-size="13" data-stroke="2.1"></span>
                     Guardar progresso parcial
                 </button>
                 <button onclick="closeInventory()" class="inv-footer-btn inv-footer-btn-danger">Cancelar inventário</button>
@@ -1491,16 +1457,16 @@
     <!-- Modal: Inventário — guardar parcial -->
     <div id="inv-partial-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content modal-content-wide">
-            <div class="modal-icon">💾</div>
+            <div class="modal-icon"><span data-ico="save" data-size="18" data-stroke="2"></span></div>
             <h3>Guardar Progresso</h3>
             <p class="modal-desc">Progresso guardado automaticamente. Podes retomar em qualquer dispositivo nas próximas 72h.</p>
             <div id="inv-partial-stats" class="inv-partial-stats"></div>
             <button class="btn-primary" onclick="invSaveAndExit()" style="margin-top:12px">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v14a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span data-ico="save" data-size="17" data-stroke="2"></span>
                 Guardar e Sair
             </button>
             <button class="btn-primary inv-email-btn" onclick="exportInventoryPartialEmail()" style="margin-top:6px">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"/><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"/></svg>
+                <span data-ico="mail" data-size="17" data-stroke="2"></span>
                 Guardar, Sair e Enviar Email
             </button>
             <button class="btn-cancel" onclick="modalClose('inv-partial-modal')" style="margin-top:6px">Continuar inventário</button>
@@ -1510,7 +1476,7 @@
     <!-- Modal: Inventário — revisão antes de guardar -->
     <div id="inv-review-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="inv-review-title">
         <div class="modal-content modal-content-wide">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="search" data-size="18" data-stroke="2"></span></div>
             <h3 id="inv-review-title">Rever Alterações</h3>
             <p class="modal-desc" id="inv-review-desc"></p>
             <div id="inv-review-list" class="inv-review-list"></div>
@@ -1526,10 +1492,10 @@
             <h3 id="inv-result-title">Inventário Concluído</h3>
             <div id="inv-result-stats" class="inv-result-stats"></div>
             <button class="btn-primary inv-export-btn" onclick="exportInventoryExcel()">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zm6-4a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zm6-3a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z"/></svg> Exportar para Excel
+                <span data-ico="bar-chart" data-size="17" data-stroke="2"></span> Exportar para Excel
             </button>
             <button class="btn-primary inv-email-btn" onclick="exportInventoryEmail()" style="margin-top:8px">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"/><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"/></svg> Enviar por Email
+                <span data-ico="mail" data-size="17" data-stroke="2"></span> Enviar por Email
             </button>
             <button class="btn-cancel" onclick="modalClose('inv-result-modal')">Fechar</button>
         </div>
@@ -1538,7 +1504,7 @@
     <!-- Modal: Timeline de ferramentas (ponto 23) -->
     <div id="timeline-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="timeline-modal-title">
         <div class="modal-content modal-content-wide">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="calendar" data-size="18" data-stroke="2"></span></div>
             <h3 id="timeline-modal-title">Timeline de Ferramentas</h3>
             <div id="timeline-list" class="timeline-list"></div>
             <button onclick="modalClose('timeline-modal')" class="btn-cancel">Fechar</button>
@@ -1548,7 +1514,7 @@
     <!-- Modal: Trocar de perfil -->
     <div id="switch-role-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="switch-role-title">
         <div class="modal-content">
-            <div class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg></div>
+            <div class="modal-icon"><span data-ico="user" data-size="18" data-stroke="2"></span></div>
             <h3 id="switch-role-title">Terminar Sessão</h3>
             <p class="modal-desc">Voltar ao ecrã de seleção de perfil?</p>
             <button onclick="switchRole()" class="btn-primary">Mudar de Utilizador</button>
@@ -1616,8 +1582,8 @@
     <div id="weight-calc-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content weight-calc-content">
             <div class="modal-header">
-                <h3 class="modal-title"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1.323l3.954 1.582 1.599-.8a1 1 0 01.894 1.79l-1.233.616 1.738 5.42a1 1 0 01-.285 1.05A3.989 3.989 0 0115 14a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.715-5.349L11 5.477V16h2a1 1 0 110 2H7a1 1 0 110-2h2V5.477L6.237 7.582l1.715 5.349a1 1 0 01-.285 1.05A3.989 3.989 0 015 15a3.989 3.989 0 01-2.667-1.019 1 1 0 01-.285-1.05l1.738-5.42-1.233-.617a1 1 0 01.894-1.788l1.599.799L9 4.323V3a1 1 0 011-1z" clip-rule="evenodd"/></svg> Stock por Peso</h3>
-                <button class="modal-close-x" onclick="modalClose('weight-calc-modal')"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="2" y1="2" x2="14" y2="14"/><line x1="14" y1="2" x2="2" y2="14"/></svg></button>
+                <h3 class="modal-title"><span data-ico="scale" data-size="18" data-stroke="2"></span> Stock por Peso</h3>
+                <button class="modal-close-x" onclick="modalClose('weight-calc-modal')"><span data-ico="close" data-size="16" data-stroke="2.2"></span></button>
             </div>
 
             <div class="weight-calc-body">
@@ -1667,7 +1633,7 @@
         <div class="modal-content ocr-settings-content">
             <div class="ocr-settings-header">
                 <button class="ocr-settings-back" onclick="closeGimgSettings()">
-                    <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd"/></svg>
+                    <span data-ico="arrow-left" data-size="18" data-stroke="2.2"></span>
                 </button>
                 <h3 style="flex:1;font-size:0.95rem;font-weight:700;margin:0;">SerpApi — Pesquisa de Imagens</h3>
             </div>
@@ -1702,10 +1668,10 @@
         <div class="modal-content ocr-settings-content">
             <div style="display:flex;align-items:center;gap:8px;padding:14px 16px 12px;border-bottom:1px solid var(--border);flex-shrink:0;">
                 <button class="ocr-settings-back" onclick="modalClose('ocr-settings-modal')">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    <span data-ico="chevron-left" data-size="18" data-stroke="2.4"></span>
                 </button>
                 <h3 style="flex:1;font-size:0.95rem;font-weight:700;margin:0;">Leitura por fotografia</h3>
-                <button class="modal-close-x" style="flex-shrink:0;" onclick="modalClose('ocr-settings-modal')"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="2" y1="2" x2="14" y2="14"/><line x1="14" y1="2" x2="2" y2="14"/></svg></button>
+                <button class="modal-close-x" style="flex-shrink:0;" onclick="modalClose('ocr-settings-modal')"><span data-ico="close" data-size="16" data-stroke="2.2"></span></button>
             </div>
 
             <div class="ocr-settings-body" style="overflow-y:auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:12px;">
@@ -1719,7 +1685,7 @@
                             placeholder="https://...workers.dev" autocomplete="off" autocorrect="off" spellcheck="false">
                         <button class="btn-settings-action" style="flex-shrink:0;white-space:nowrap;" onclick="saveAnthropicKey()">Guardar</button>
                     </div>
-                    <button class="btn-settings-action" id="btn-test-ocr" style="width:100%;box-sizing:border-box;text-align:center;" onclick="testAnthropicProxy()"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd"/></svg> Testar ligação</button>
+                    <button class="btn-settings-action" id="btn-test-ocr" style="width:100%;box-sizing:border-box;text-align:center;" onclick="testAnthropicProxy()"><span data-ico="link" data-size="15" data-stroke="2"></span> Testar ligação</button>
                     <div style="font-size:0.70rem;color:var(--text-muted);line-height:1.45;">Cola o URL do Cloudflare Worker. Guardado apenas neste dispositivo.</div>
                 </div>
 
@@ -1744,7 +1710,7 @@
     <div id="enc-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content enc-modal-content">
             <div class="modal-header">
-                <span class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/></svg></span>
+                <span class="modal-icon"><span data-ico="box" data-size="18" data-stroke="2"></span></span>
                 <h3 id="enc-modal-title" class="modal-title">Nova Encomenda</h3>
             </div>
 
@@ -1778,7 +1744,7 @@
             <div class="modal-footer">
                 <button class="btn-cancel" onclick="closeEncModal()">Cancelar</button>
                 <button class="btn-primary" onclick="saveEncomenda()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span data-ico="save" data-size="14" data-stroke="2.2"></span>
                     Guardar
                 </button>
             </div>
@@ -1791,7 +1757,7 @@
     <div id="enc-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content enc-detail-content">
             <div class="modal-header">
-                <span class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M4 3a2 2 0 100 4h12a2 2 0 100-4H4z"/><path fill-rule="evenodd" d="M3 8h14v7a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm5 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" clip-rule="evenodd"/></svg></span>
+                <span class="modal-icon"><span data-ico="box" data-size="18" data-stroke="2"></span></span>
                 <div>
                     <h3 id="enc-detail-title" class="modal-title"></h3>
                     <div id="enc-detail-sub" class="enc-detail-sub"></div>
@@ -1800,7 +1766,7 @@
             <div id="enc-detail-linhas" class="enc-detail-linhas"></div>
             <div class="modal-footer" style="justify-content:flex-end;gap:8px">
                 <button class="btn-cancel" onclick="modalClose('enc-detail-modal')">Fechar</button>
-                <button class="btn-danger" id="enc-detail-delete-btn" onclick="deleteEncomenda()" data-manager-only><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg> Apagar</button>
+                <button class="btn-danger" id="enc-detail-delete-btn" onclick="deleteEncomenda()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
             </div>
         </div>
     </div>
@@ -1811,7 +1777,7 @@
     <div id="guia-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content enc-modal-content">
             <div class="modal-header">
-                <span class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V4a2 2 0 00-2-2H5zm3 5a1 1 0 000 2h4a1 1 0 100-2H8zm-1 5a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1zm1 3a1 1 0 100 2h4a1 1 0 100-2H8z" clip-rule="evenodd"/></svg></span>
+                <span class="modal-icon"><span data-ico="file-text" data-size="18" data-stroke="2"></span></span>
                 <h3 id="guia-modal-title" class="modal-title">Nova Guia</h3>
             </div>
 
@@ -1847,7 +1813,7 @@
             <div class="modal-footer">
                 <button class="btn-cancel" onclick="closeGuiaModal()">Cancelar</button>
                 <button class="btn-primary" onclick="saveGuia()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span data-ico="save" data-size="14" data-stroke="2.2"></span>
                     Guardar
                 </button>
             </div>
@@ -1860,7 +1826,7 @@
     <div id="guia-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content enc-detail-content">
             <div class="modal-header">
-                <span class="modal-icon"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 2a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V4a2 2 0 00-2-2H5zm3 5a1 1 0 000 2h4a1 1 0 100-2H8zm-1 5a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1zm1 3a1 1 0 100 2h4a1 1 0 100-2H8z" clip-rule="evenodd"/></svg></span>
+                <span class="modal-icon"><span data-ico="file-text" data-size="18" data-stroke="2"></span></span>
                 <div>
                     <h3 id="guia-detail-title" class="modal-title"></h3>
                     <div id="guia-detail-sub" class="enc-detail-sub"></div>
@@ -1869,7 +1835,7 @@
             <div id="guia-detail-linhas" class="enc-detail-linhas"></div>
             <div class="modal-footer" style="justify-content:flex-end;gap:8px">
                 <button class="btn-cancel" onclick="modalClose('guia-detail-modal')">Fechar</button>
-                <button class="btn-danger" onclick="deleteGuia()" data-manager-only><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg> Apagar</button>
+                <button class="btn-danger" onclick="deleteGuia()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
             </div>
         </div>
     </div>
@@ -1909,17 +1875,17 @@
                     <div id="map-pin-badges" class="map-pin-badges"></div>
                 </div>
                 <button class="map-pin-sheet-close" onclick="closeMapPinSheet()" aria-label="Fechar">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    <span data-ico="close" data-size="16" data-stroke="2.4"></span>
                 </button>
             </div>
             <div id="map-pin-pats" class="map-pin-pats"></div>
             <div class="map-pin-sheet-actions">
                 <button id="map-pin-gmaps-btn" class="map-pin-btn map-pin-btn-gmaps" onclick="openMapPinGmaps()">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                    <span data-ico="map" data-size="15" data-stroke="2"></span>
                     Google Maps
                 </button>
                 <button id="map-pin-center-btn" class="map-pin-btn map-pin-btn-center" onclick="centerMapOnPin()">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                    <span data-ico="crosshair" data-size="15" data-stroke="2"></span>
                     Centrar no Mapa
                 </button>
             </div>
@@ -1937,7 +1903,7 @@
                     <div class="ec-nome-display" id="ec-nome-display">—</div>
                 </div>
                 <button class="ec-close" onclick="modalClose('modal-edit-cliente')" aria-label="Fechar">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    <span data-ico="close" data-size="16" data-stroke="2.4"></span>
                 </button>
             </div>
             <div class="ec-body">
@@ -1950,7 +1916,7 @@
                         oninput="ecUpdatePreview()">
                 </div>
                 <div class="ec-section-title">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span data-ico="map-pin" data-size="13" data-stroke="2"></span>
                     Localização
                 </div>
                 <div id="ec-loc-status" class="ec-loc-status"></div>
@@ -1971,7 +1937,7 @@
             <div class="ec-footer">
                 <button class="ec-btn-cancel" onclick="modalClose('modal-edit-cliente')">Cancelar</button>
                 <button class="ec-btn-save" onclick="saveEditCliente()">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span data-ico="check" data-size="13" data-stroke="2.5"></span>
                     Guardar
                 </button>
             </div>
@@ -1980,23 +1946,24 @@
 
     <!-- Chart.js, Leaflet + MarkerCluster são carregados sob demanda por loadChart() e loadLeaflet() em utils.js -->
     <!-- Módulos extraídos — Fase 1+2+3+4 da modularização -->
-    <!-- ORDEM OBRIGATÓRIA: utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
-    <script defer src="utils.js?v=6.90"></script>
-    <script defer src="auth.js?v=6.90"></script>
-    <script defer src="reports.js?v=6.90"></script>
-    <script defer src="stock.js?v=6.90"></script>
-    <script defer src="stockimport.js?v=6.90"></script>
-    <script defer src="backup.js?v=6.90"></script>
-    <script defer src="tools.js?v=6.90"></script>
-    <script defer src="settings.js?v=6.90"></script>
-    <script defer src="clientes.js?v=6.90"></script>
-    <script defer src="pat-map.js?v=6.90"></script>
-    <script defer src="pats.js?v=6.90"></script>
-    <script defer src="guias.js?v=6.90"></script>
-    <script defer src="encomendas.js?v=6.90"></script>
-    <script defer src="inventory.js?v=6.90"></script>
-    <script defer src="notas.js?v=6.90"></script>
-    <script defer src="dashboard.js?v=6.90"></script>
-    <script defer src="app.js?v=6.90"></script>
+    <!-- ORDEM OBRIGATÓRIA: icons → utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
+    <script defer src="icons.js?v=6.91"></script>
+    <script defer src="utils.js?v=6.91"></script>
+    <script defer src="auth.js?v=6.91"></script>
+    <script defer src="reports.js?v=6.91"></script>
+    <script defer src="stock.js?v=6.91"></script>
+    <script defer src="stockimport.js?v=6.91"></script>
+    <script defer src="backup.js?v=6.91"></script>
+    <script defer src="tools.js?v=6.91"></script>
+    <script defer src="settings.js?v=6.91"></script>
+    <script defer src="clientes.js?v=6.91"></script>
+    <script defer src="pat-map.js?v=6.91"></script>
+    <script defer src="pats.js?v=6.91"></script>
+    <script defer src="guias.js?v=6.91"></script>
+    <script defer src="encomendas.js?v=6.91"></script>
+    <script defer src="inventory.js?v=6.91"></script>
+    <script defer src="notas.js?v=6.91"></script>
+    <script defer src="dashboard.js?v=6.91"></script>
+    <script defer src="app.js?v=6.91"></script>
 </body>
 </html>

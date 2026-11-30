@@ -575,7 +575,7 @@ async function relFecharMes() {
     const btn = $id('rel-fechar-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'A guardar...'; }
     const snap = await _guardarSnapshot(mesKey);
-    if (btn) { btn.disabled = false; btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v14a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Fechar mês'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = ico('save', { size: 14, strokeWidth: 2.2 }) + ' Fechar mês'; }
     if (snap) { showToast(`Relatório de ${_mesLabel(mesKey)} guardado!`); renderRelatorio(); }
     else       { showToast('Erro ao guardar relatório', 'error'); }
 }
@@ -635,7 +635,7 @@ async function renderRelatorio(resetToCurrent = false) {
 
     if (!snap) {
         if (!navigator.onLine) {
-            content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">⚡</span><div>Sem ligação</div><small>Não foi possível carregar ${_mesLabel(mesKey)}. Volta quando estiveres online.</small></div>`;
+            content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">${ico('wifi-off', { size: 28, strokeWidth: 1.8 })}</span><div>Sem ligação</div><small>Não foi possível carregar ${_mesLabel(mesKey)}. Volta quando estiveres online.</small></div>`;
         } else {
             content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">○</span><div>Sem dados para ${_mesLabel(mesKey)}</div><small>O snapshot será gerado no dia 1 do mês seguinte.</small></div>`;
         }
@@ -1301,7 +1301,7 @@ function _relBuildInsightsAvancados(snap, snapAnt, sparkData, snapAnt2, snapAnt3
         const diasMes = new Date(y, m, 0).getDate() || 30;
         const pct = Math.round((top.dias / diasMes) * 100);
         if (pct >= 80) {
-            out.push({ level: 'warn', icon: '⚠', text: `<b>${escapeHtml(top.nome)}</b> esteve <b>${pct}%</b> do período fora do armazém (${top.dias} dias). Considera adquirir uma segunda unidade.` });
+            out.push({ level: 'warn', icon: ico('alert-triangle', { size: 15, strokeWidth: 2 }), text: `<b>${escapeHtml(top.nome)}</b> esteve <b>${pct}%</b> do período fora do armazém (${top.dias} dias). Considera adquirir uma segunda unidade.` });
         }
     }
 
@@ -1320,12 +1320,12 @@ function _relBuildInsightsAvancados(snap, snapAnt, sparkData, snapAnt2, snapAnt3
 
     // 3. PATs pendentes acumuladas
     if (snap.pendentes > 5) {
-        out.push({ level: 'info', icon: 'ℹ', text: `<b>${snap.pendentes}</b> PATs ainda pendentes no fim do período. Garante que todas estão atribuídas a um técnico.` });
+        out.push({ level: 'info', icon: ico('info', { size: 15, strokeWidth: 2 }), text: `<b>${snap.pendentes}</b> PATs ainda pendentes no fim do período. Garante que todas estão atribuídas a um técnico.` });
     }
 
     // 4. Duração média alta
     if (snap.duracaoMedia != null && snap.duracaoMedia > 10) {
-        out.push({ level: 'warn', icon: '⏱', text: `Duração média em <b>${snap.duracaoMedia} dias</b> — acima do recomendado. Verifica pendências em aberto.` });
+        out.push({ level: 'warn', icon: ico('clock', { size: 15, strokeWidth: 2 }), text: `Duração média em <b>${snap.duracaoMedia} dias</b> — acima do recomendado. Verifica pendências em aberto.` });
     }
 
     // 5. Crescimento guias técnicas vs mês anterior.

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// stock.js — Gestão Armazém v6.87
+// stock.js — Gestão Armazém v6.91
 // Gestão de stock: cards limpos (mobile + desktop) sem botões +/-,
 // abertura do produto para consulta/edição, filtros rápidos, pesquisa sem
 // acentos e multi-palavra, ordenação, gravação atómica (para PATs/Encomendas)
@@ -27,10 +27,10 @@ let _bulkCount         = 0;         // contador de produtos adicionados no lote 
 
 const _STOCK_LOW_THRESHOLD = 5;
 
-const _STK_PIN_SVG        = '<svg width="11" height="11" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>';
-const _STK_CHEV_SVG       = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
-const _STK_SWIPE_EDIT_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
-const _STK_SWIPE_DEL_SVG  = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+const _STK_PIN_SVG        = ico('map-pin',       { size: 11, weight: 'filled' });
+const _STK_CHEV_SVG       = ico('chevron-right', { size: 15, strokeWidth: 2.2 });
+const _STK_SWIPE_EDIT_SVG = ico('edit',          { size: 20, strokeWidth: 2.2 });
+const _STK_SWIPE_DEL_SVG  = ico('trash',         { size: 20, strokeWidth: 2.2 });
 
 // Normaliza texto para pesquisa sem acentos e case-insensitive
 function _normStockText(str) {
@@ -140,7 +140,7 @@ function closeBatch() {
     if (_bulkCount === 0) { nav('view-search'); return; }
     const zona = $id('bulk-loc')?.value?.trim() || '?';
     openConfirmModal({
-        icon: '📦',
+        type: 'confirm',
         title: 'Fechar lote?',
         desc: `${_bulkCount} produto${_bulkCount > 1 ? 's' : ''} adicionado${_bulkCount > 1 ? 's' : ''} na zona "${zona}". Fechar e ir para o stock?`,
         onConfirm: () => {
@@ -543,11 +543,7 @@ async function renderList(filter = '', forceFetch = false) {
 function _buildEmptyStockState(hasActiveFilter) {
     return `
         <div class="empty-state">
-            <div class="empty-state-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                    <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
-            </div>
+            <div class="empty-state-icon">${ico('search', { size: 34, strokeWidth: 1.5 })}</div>
             <div class="empty-state-title">Nenhum artigo encontrado</div>
             <div class="empty-state-sub">${hasActiveFilter ? 'Nenhum produto corresponde à pesquisa ou filtro activo.' : 'Sem produtos registados no armazém.'}</div>
             ${hasActiveFilter ? '<button type="button" class="empty-state-btn" onclick="resetStockFilters()">Limpar filtros</button>' : ''}

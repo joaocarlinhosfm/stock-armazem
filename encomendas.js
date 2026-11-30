@@ -210,13 +210,7 @@ function renderEncList() {
         const sub   = all.length === 0 ? 'Cria a primeira encomenda com o bot\u00e3o acima.' : 'N\u00e3o existem encomendas com este estado.';
         wrap.innerHTML = `
             <div class="enc-empty">
-                <div class="enc-empty-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-                        <line x1="12" y1="22.08" x2="12" y2="12"/>
-                    </svg>
-                </div>
+                <div class="enc-empty-icon">${ico('box', { size: 34, strokeWidth: 1.5 })}</div>
                 <div class="enc-empty-title">${escapeHtml(label)}</div>
                 <div class="enc-empty-text">${escapeHtml(sub)}</div>
             </div>`;
@@ -290,7 +284,8 @@ function encFilterSet(btn, filter) {
 // ── Importar PDF de encomenda via Claude ───────────────────────────────────
 
 async function encImportPdf(inp) {
-    const file = inp.files[0];
+    if (!requireManagerAccess()) { if (inp) inp.value = ''; return; }
+    const file = inp?.files?.[0];
     if (!file) return;
     inp.value = '';
 
@@ -398,6 +393,7 @@ REGRAS:
 
 // ── Modal criar ───────────────────────────────────────────────────────────
 function openNovaEncomenda() {
+    if (!requireManagerAccess()) return;
     _encEditId = null;
     $id('enc-modal-title').textContent = 'Nova Encomenda';
     $id('enc-num').value        = '';
@@ -426,6 +422,7 @@ function encAddLinha(ref = '', nome = '', qtd = '') {
 }
 
 async function saveEncomenda() {
+    if (!requireManagerAccess()) return;
     const num  = $id('enc-num').value.trim();
     const data = $id('enc-data').value;
     const forn = $id('enc-fornecedor').value.trim();
@@ -493,10 +490,12 @@ function openEncDetail(id) {
                 </div>
                 <div class="enc-detail-prog-label">${pct}% recebido</div>
             </div>
-            <button class="enc-entrada-btn ${done ? 'enc-entrada-btn-done' : ''}"
-                ${done ? 'disabled' : `onclick="openEntradaModal('${id}',${idx})"`}>
-                ${done ? '✓ Totalmente recebido' : '↓ Dar entrada'}
-            </button>
+            ${currentRole === 'manager'
+                ? `<button class="enc-entrada-btn ${done ? 'enc-entrada-btn-done' : ''}"
+                    ${done ? 'disabled' : `onclick="openEntradaModal('${id}',${idx})"`}>
+                    ${done ? '✓ Totalmente recebido' : '↓ Dar entrada'}
+                   </button>`
+                : (done ? `<div class="enc-entrada-btn enc-entrada-btn-done">✓ Totalmente recebido</div>` : '')}
         </div>`;
     }).join('');
 
@@ -505,21 +504,23 @@ function openEncDetail(id) {
 }
 
 async function deleteEncomenda() {
+    if (!requireManagerAccess()) return;
     if (!_encEditId) return;
-    const enc = _encData[_encEditId];
+    const delId = _encEditId;
+    const enc = _encData[delId];
     openConfirmModal({
         title: 'Apagar encomenda?',
         desc: `Encomenda Nº ${enc?.num} será apagada permanentemente.`,
         type: 'danger',
         onConfirm: async () => {
             try {
-                await apiFetch(`${ENC_URL}/${_encEditId}.json`, { method: 'DELETE' });
-                // Remover do cache local imediatamente
-                delete _encData[_encEditId];
+                await apiFetch(`${ENC_URL}/${delId}.json`, { method: 'DELETE' });
+                delete _encData[delId];
                 showToast('Encomenda apagada', 'ok');
                 modalClose('enc-detail-modal');
                 renderEncList();
-                loadEncomendas(true);
+                if ($id('enc-produtos-view')?.style.display !== 'none') renderEncProdutos();
+                renderDashboard();
             } catch(e) {
                 showToast('Erro: ' + e.message, 'error');
             }
@@ -529,6 +530,7 @@ async function deleteEncomenda() {
 
 // ── Dar entrada ───────────────────────────────────────────────────────────
 function openEntradaModal(encId, lIdx) {
+    if (!requireManagerAccess()) return;
     _encEntradaId   = encId;
     _encEntradaLIdx = lIdx;
     const l = _encData[encId]?.linhas?.[lIdx];
@@ -615,6 +617,7 @@ async function _encAdicionarAoStock(l, qty, enc) {
 let _encEntradaBusy = false;
 
 async function confirmarEntrada() {
+    if (!requireManagerAccess()) return;
     if (_encEntradaBusy) return;                       // protege contra duplo toque (somaria 2x ao stock)
     const qty = parseFloat($id('enc-entrada-qty').value);
     if (isNaN(qty) || qty <= 0) { showToast('Quantidade inválida', 'error'); return; }
@@ -649,7 +652,13 @@ async function confirmarEntrada() {
         }
     }
 
-    const novoRecebido = Math.min(recebidoActual + qty, parseFloat(l.qtd) || 0);
+    const novoRecebido  = Math.min(recebidoActual + qty, parseFloat(l.qtd) || 0);
+    const deltaRecebido = Math.round((novoRecebido - recebidoActual) * 1000) / 1000;
+    if (deltaRecebido <= 0) {
+        showToast('Esta linha já foi totalmente recebida', 'info');
+        modalClose('enc-entrada-modal');
+        return;
+    }
     const novasLinhas  = { ...(enc.linhas || {}) };
     novasLinhas[_encEntradaLIdx] = { ...l, recebido: novoRecebido };
     const novoEstado   = _calcEstado(novasLinhas);
@@ -668,12 +677,15 @@ async function confirmarEntrada() {
             _encData[_encEntradaId].estado = novoEstado;
         }
 
-        // Entrada na encomenda gravada → agora o stock (se pedido)
-        const st = addStock ? await _encAdicionarAoStock(l, qty, enc) : null;
-        if (st?.ok) { try { renderList(window._searchInputEl?.value || '', true); renderDashboard(); } catch (_) {} }
+        // Entrada na encomenda gravada → soma ao stock apenas o delta efectivamente recebido
+        const st = addStock ? await _encAdicionarAoStock(l, deltaRecebido, enc) : null;
+        if (st?.ok) {
+            if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
+            try { renderList(window._searchInputEl?.value || '', false); renderDashboard(); } catch (_) {}
+        }
 
         const idEnc = _encEntradaId;
-        showToast(`Entrada de ${qty} confirmada ✓` + (st?.ok ? ` · ${st.txt}` : ''), 'ok');
+        showToast(`Entrada de ${deltaRecebido} confirmada ✓` + (st?.ok ? ` · ${st.txt}` : ''), 'ok');
         if (st && !st.ok) showToast(`Entrada registada, mas o stock NÃO foi atualizado (${st.txt})`, 'error');
         modalClose('enc-entrada-modal');
         renderEncList();

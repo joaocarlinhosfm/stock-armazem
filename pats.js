@@ -219,7 +219,7 @@ async function renderPats() {
                     <div class="pat-kpi-val${urgentes > 0 ? ' danger' : ''}">${String(urgentes).padStart(2,'0')}</div>
                 </div>
                 <div class="pat-kpi-lev" id="pat-kpi-lev-btn">
-                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="13" height="13"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+                    ${ico('users', { size: 13, strokeWidth: 2 })}
                     Levantar várias
                 </div>`;
             // Botão levantar várias abre o modal de selecção de funcionário
@@ -675,6 +675,7 @@ function _updateLevantarBtn() {
 }
 
 async function levantarSelectedPats() {
+    if (!requireManagerAccess()) return;
     if (_patSelIds.size === 0) return;
     const ids    = [..._patSelIds];
     const worker = _patSelWorker;
@@ -720,6 +721,7 @@ async function levantarSelectedPats() {
 }
 
 async function limparTabActual() {
+    if (!requireManagerAccess()) return;
     // Só existe no Histórico (inclui PATs antigas ainda marcadas "levantado")
     const alvo = Object.entries(_patCache.data || {})
         .filter(([, p]) => p.status === 'historico' || p.status === 'levantado');
@@ -907,6 +909,7 @@ function _renderRefsChips() {
 }
 
 async function savePatRefs() {
+    if (!requireManagerAccess()) return;
     if (!_patRefsId) return;
     const btn = document.querySelector('#pat-refs-modal .btn-primary');
     if (btn) { btn.disabled = true; btn.textContent = 'A guardar...'; }
@@ -938,6 +941,7 @@ async function savePatRefs() {
 }
 
 function openPatModal() {
+    if (!requireManagerAccess()) return;
     _patProducts = [];
     $id('pat-edit-id').value            = '';
     $id('pat-numero').value              = '';
@@ -962,6 +966,7 @@ function openPatModal() {
 }
 
 async function openEditPat(id, pat) {
+    if (!requireManagerAccess()) return;
     // Preencher o modal com os dados da PAT existente
     _patProducts = (pat.produtos || []).map(p => ({ ...p }));
 
@@ -1144,6 +1149,7 @@ function patQtyStep(id, delta) {
 }
 
 async function savePat() {
+    if (!requireManagerAccess()) return;
     const editId     = $id('pat-edit-id').value.trim();
     const isEdit     = !!editId;
     const numero     = $id('pat-numero').value.trim();
@@ -1431,6 +1437,7 @@ function _patLevantarResumo(res, okMsg) {
 }
 
 async function marcarPatLevantado(id, { onDone, worker } = {}) {
+    if (!requireManagerAccess()) return;
     const pat = _patCache.data?.[id];
     if (!pat) return;
     // Protecção contra duplo-clique: verificar se já foi levantada (cache local)
@@ -1477,6 +1484,7 @@ async function marcarPatLevantado(id, { onDone, worker } = {}) {
 }
 
 async function apagarPat(id) {
+    if (!requireManagerAccess()) return;
     openConfirmModal({
         title: 'Apagar pedido?',
         type: 'danger',
@@ -1604,7 +1612,7 @@ function openPatDetail(id, pat) {
     if (pat.status !== 'levantado' && pat.status !== 'historico') {
         const btnLev = $el('button', { className: 'pat-btn-levantado' });
         btnLev.style.flex  = '1';
-        btnLev.innerHTML   = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        btnLev.innerHTML   = ico('check', { size: 13, strokeWidth: 2.8 });
         btnLev.appendChild(document.createTextNode('Dar como levantado'));
         btnLev.onclick     = () => { modalClose('pat-detail-modal'); marcarPatLevantado(id); };
         actions.appendChild(btnLev);

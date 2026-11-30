@@ -332,7 +332,7 @@ async function renderClientesList() {
     // ── Pesquisa ─────────────────────────────────────────────────────────
     const searchWrap = $el('div', { className: 'clientes-search-wrap' });
     searchWrap.innerHTML = `
-        <svg class="clientes-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        ${ico('search', { size: 15, strokeWidth: 2, className: 'clientes-search-icon' })}
         <input class="clientes-search-input" placeholder="Pesquisar por número ou nome..." id="clientes-search-inp">`;
     container.appendChild(searchWrap);
 
@@ -372,9 +372,9 @@ async function renderClientesList() {
             const hdr = $el('div', { className: 'clientes-group-header' });
             hdr.innerHTML = `
                 <span class="clientes-group-name">${cadeia}</span>
-                ${withLoc > 0 ? `<span class="clientes-group-loc visible"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg>${withLoc}</span>` : ''}
+                ${withLoc > 0 ? `<span class="clientes-group-loc visible">${ico('map-pin', { size: 9, weight: 'filled' })}${withLoc}</span>` : ''}
                 <span class="clientes-group-count">${filtered.length}</span>
-                <span class="clientes-group-chevron"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></span>`;
+                <span class="clientes-group-chevron">${ico('chevron-down', { size: 13, strokeWidth: 2.4 })}</span>`;
 
             hdr.onclick = () => grp.classList.toggle('collapsed');
 
@@ -407,14 +407,15 @@ async function renderClientesList() {
 
                 const editBtn = $el('button', { className: 'cliente-row-edit' });
                 editBtn.title = 'Editar';
-                editBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+                editBtn.innerHTML = ico('edit', { size: 13, strokeWidth: 2.1 });
                 editBtn.onclick = (e) => { e.stopPropagation(); openEditClienteModal(id, c); };
 
                 const delBtn = $el('button', { className: 'cliente-row-del' });
                 delBtn.title = 'Apagar';
-                delBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>`;
+                delBtn.innerHTML = ico('trash', { size: 13, strokeWidth: 2 });
                 delBtn.onclick = (e) => {
                     e.stopPropagation();
+                    if (!requireManagerAccess()) return;
                     openConfirmModal({
                         title: 'Apagar cliente?', type: 'danger',
                         desc: `${escapeHtml(c.numero)} — ${escapeHtml(c.nome)}`,
@@ -484,7 +485,7 @@ function ecUpdateLocStatus() {
     if (!el) return;
     if (lat && lng) {
         el.className = 'ec-loc-status editing-loc';
-        el.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg> Coordenadas definidas — a guardar ao clicar em Guardar`;
+        el.innerHTML = `${ico('map-pin', { size: 12, strokeWidth: 2.3 })} Coordenadas definidas — a guardar ao clicar em Guardar`;
     } else if (!lat && !lng) {
         // Mostrar estado original (repor ao que estava ao abrir)
         _ecSetInitialLocStatus();
@@ -496,10 +497,10 @@ function _ecSetInitialLocStatus(lat, lng) {
     if (!el) return;
     if (lat && lng) {
         el.className = 'ec-loc-status has-loc';
-        el.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg> Localização guardada · ${parseFloat(lat).toFixed(5)}, ${parseFloat(lng).toFixed(5)}`;
+        el.innerHTML = `${ico('map-pin', { size: 12, weight: 'filled' })} Localização guardada · ${parseFloat(lat).toFixed(5)}, ${parseFloat(lng).toFixed(5)}`;
     } else {
         el.className = 'ec-loc-status no-loc';
-        el.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Sem localização — será geocodificada automaticamente`;
+        el.innerHTML = `${ico('alert-circle', { size: 12, strokeWidth: 2 })} Sem localização — será geocodificada automaticamente`;
     }
 }
 
@@ -526,6 +527,7 @@ function openEditClienteModal(id, c) {
 }
 
 async function saveEditCliente() {
+    if (!requireManagerAccess()) return;
     const id     = $id('edit-cliente-id').value;
     const numero = $id('edit-cliente-numero').value.trim(); // readonly, só para payload
     const nome   = $id('edit-cliente-nome').value.trim();
@@ -578,6 +580,7 @@ async function saveEditCliente() {
 
 // ── Importar Excel de clientes ─────────────────────────────────────────────
 async function importClientesExcel(input) {
+    if (!requireManagerAccess()) { if (input) input.value = ''; return; }
     const file = input?.files?.[0];
     if (!file) return;
     const preview = $id('clientes-import-preview');
@@ -631,6 +634,6 @@ async function importClientesExcel(input) {
         input.value = '';
     } catch(e) {
         console.error('[clientes] importar:', e);
-        preview.innerHTML = `<div class="clientes-preview-error">Erro ao processar ficheiro: ${e.message}</div>`;
+        preview.innerHTML = `<div class="clientes-preview-error">Erro ao processar ficheiro: ${escapeHtml(e?.message || String(e))}</div>`;
     }
 }

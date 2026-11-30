@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v6.90
+// app.js — Gestão Armazém v6.91
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -348,20 +348,13 @@ function _buildAdminMobileMenu() {
     $id('admin-mobile-detail')?.remove();
 
     const items = [
-        { tab:'workers',  bg:'#eff6ff', color:'#2563eb', label:'Funcionários', sub:'Gerir técnicos e colaboradores',
-          svg:'<path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/>', vb:'0 0 20 20', fill:true },
-        { tab:'tools',    bg:'#dcfce7', color:'#16a34a', label:'Ferramentas',  sub:'Registar e gerir ferramentas',
-          svg:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>', vb:'0 0 24 24', fill:false },
-        { tab:'clientes', bg:'#fef3c7', color:'#d97706', label:'Clientes',     sub:'Importar e consultar clientes',
-          svg:'<path d="M3 1a1 1 0 000 2h1.22l.305 1.222a.997.997 0 00.01.042l1.358 5.43-.893.892C3.74 11.846 4.632 14 6.414 14H15a1 1 0 000-2H6.414l1-1H14a1 1 0 00.894-.553l3-6A1 1 0 0017 3H6.28l-.31-1.243A1 1 0 005 1H3zM16 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM6.5 18a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/>', vb:'0 0 20 20', fill:true },
-        { tab:'stockimport', bg:'#e0f2fe', color:'#0284c7', label:'Importar Stock', sub:'Atualizar quantidades a partir de Excel',
-          svg:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/>', vb:'0 0 24 24', fill:false },
-        { tab:'users',    bg:'#ede9fe', color:'#7c3aed', label:'Utilizadores', sub:'Gerir contas e permissões',
-          svg:'<path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/>', vb:'0 0 20 20', fill:true },
-        { tab:'settings',  bg:'#f1f5f9', color:'#64748b', label:'Definições',   sub:'OCR, tema, versão da app',
-          svg:'<path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>', vb:'0 0 20 20', fill:true },
-        { tab:'relatorio', bg:'#ecfdf5', color:'#059669', label:'Relatórios',   sub:'Análise mensal de tendências',
-          svg:'<path fill-rule="evenodd" d="M3 3a1 1 0 000 2v8a2 2 0 002 2h2.586l-1.293 1.293a1 1 0 101.414 1.414L10 15.414l2.293 2.293a1 1 0 001.414-1.414L12.414 15H15a2 2 0 002-2V5a1 1 0 100-2H3zm11 4a1 1 0 10-2 0v4a1 1 0 102 0V7zm-3 1a1 1 0 10-2 0v3a1 1 0 102 0V8zM8 9a1 1 0 00-2 0v2a1 1 0 102 0V9z" clip-rule="evenodd"/>', vb:'0 0 20 20', fill:true },
+        { tab:'workers',     bg:'#eff6ff', color:'#2563eb', ico:'users',     label:'Funcionários',   sub:'Gerir técnicos e colaboradores' },
+        { tab:'tools',       bg:'#dcfce7', color:'#16a34a', ico:'wrench',    label:'Ferramentas',    sub:'Registar e gerir ferramentas' },
+        { tab:'clientes',    bg:'#fef3c7', color:'#d97706', ico:'store',     label:'Clientes',       sub:'Importar e consultar clientes' },
+        { tab:'stockimport', bg:'#e0f2fe', color:'#0284c7', ico:'file-up',   label:'Importar Stock', sub:'Atualizar quantidades a partir de Excel' },
+        { tab:'users',       bg:'#ede9fe', color:'#7c3aed', ico:'lock',      label:'Utilizadores',   sub:'Gerir contas e permissões' },
+        { tab:'settings',    bg:'#f1f5f9', color:'#64748b', ico:'settings',  label:'Definições',     sub:'OCR, tema, versão da app' },
+        { tab:'relatorio',   bg:'#ecfdf5', color:'#059669', ico:'bar-chart', label:'Relatórios',     sub:'Análise mensal de tendências' },
     ];
 
     const menu = $el('div');
@@ -390,20 +383,7 @@ function _buildAdminMobileMenu() {
             // Ícone
             const iconWrap = $el('div', { className: 'admin-mobile-item-icon' });
             iconWrap.style.cssText = `background:${item.bg};width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0`;
-            const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svgEl.setAttribute('width', '22');
-            svgEl.setAttribute('height', '22');
-            svgEl.setAttribute('viewBox', item.vb);
-            if (item.fill) {
-                svgEl.setAttribute('fill', item.color);
-            } else {
-                svgEl.setAttribute('fill', 'none');
-                svgEl.setAttribute('stroke', item.color);
-                svgEl.setAttribute('stroke-width', '2');
-                svgEl.setAttribute('stroke-linecap', 'round');
-            }
-            svgEl.innerHTML = item.svg;
-            iconWrap.appendChild(svgEl);
+            iconWrap.innerHTML = ico(item.ico, { size: 20, strokeWidth: 2, color: item.color });
 
             // Texto
             const textWrap = $el('div');
@@ -416,20 +396,13 @@ function _buildAdminMobileMenu() {
             textWrap.appendChild(subEl);
 
             // Chevron
-            const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            chevron.setAttribute('width', '16');
-            chevron.setAttribute('height', '16');
-            chevron.setAttribute('viewBox', '0 0 24 24');
-            chevron.setAttribute('fill', 'none');
-            chevron.setAttribute('stroke', '#94a3b8');
-            chevron.setAttribute('stroke-width', '2.5');
-            chevron.setAttribute('stroke-linecap', 'round');
-            chevron.style.flexShrink = '0';
-            chevron.innerHTML = '<path d="M9 18l6-6-6-6"/>';
+            const chevronWrap = $el('span');
+            chevronWrap.style.cssText = 'display:inline-flex;flex-shrink:0';
+            chevronWrap.innerHTML = ico('chevron-right', { size: 16, strokeWidth: 2.4, color: '#94a3b8' });
 
             row.appendChild(iconWrap);
             row.appendChild(textWrap);
-            row.appendChild(chevron);
+            row.appendChild(chevronWrap);
             grp.appendChild(row);
         });
 
@@ -449,7 +422,7 @@ function _buildAdminMobileMenu() {
     backBtn.type = 'button';
     backBtn.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:transparent;border:none;outline:none;color:var(--primary);font-family:Inter,sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;padding:6px 0;margin:0;-webkit-appearance:none;appearance:none;letter-spacing:0.01em;';
     backBtn.addEventListener('click', adminMobileBack);
-    backBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg> Administração';
+    backBtn.innerHTML = ico('chevron-left', { size: 15, strokeWidth: 2.4 }) + ' Administração';
 
     // Título da secção como h2
     const detailTitle = $el('h2', { className: 'admin-mobile-detail-title' });
@@ -756,15 +729,15 @@ function setTheme(theme) {
 
 // Sincroniza o dropdown com o tema activo
 const _THEME_META = {
-    light: { icon: '', label: 'Claro' },
-    dark:  { icon: '', label: 'Escuro' },
-    };
+    light: { icon: 'sun',  label: 'Claro' },
+    dark:  { icon: 'moon', label: 'Escuro' },
+};
 function _syncThemeDropdown(theme) {
     const meta = _THEME_META[theme] || _THEME_META.light;
     const iconEl  = $id('theme-dropdown-icon');
     const labelEl = $id('theme-dropdown-label');
     const descEl  = $id('theme-current-desc');
-    if (iconEl)  iconEl.textContent  = meta.icon;
+    if (iconEl)  iconEl.innerHTML    = ico(meta.icon, { size: 16, strokeWidth: 2 });
     if (labelEl) labelEl.textContent = meta.label;
     if (descEl)  descEl.textContent  = meta.label;
     // Tick nos itens do menu
@@ -1265,8 +1238,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v6.90';
-const SW_SCRIPT_URL = 'sw.js?v=6.90';
+const SW_EXPECTED_VERSION = 'hiperfrio-v6.91';
+const SW_SCRIPT_URL = 'sw.js?v=6.91';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados
@@ -1419,15 +1392,15 @@ function _askShareType() {
         overlay.innerHTML = `
             <div class="modal-content" style="max-width:380px">
                 <div class="modal-header">
-                    <span class="modal-icon">📄</span>
+                    <span class="modal-icon">${ico('file-text', { size: 20, strokeWidth: 2 })}</span>
                     <h3 class="modal-title">PDF partilhado — que tipo?</h3>
                 </div>
                 <div style="padding:8px 4px 20px;display:flex;flex-direction:column;gap:10px">
                     <button class="btn-primary" data-choice="guia" style="padding:14px;font-size:0.95rem">
-                        📋 Guia Técnica
+                        ${ico('file-text', { size: 16, strokeWidth: 2 })} Guia Técnica
                     </button>
                     <button class="btn-primary" data-choice="enc" style="padding:14px;font-size:0.95rem;background:#059669">
-                        📦 Encomenda
+                        ${ico('box', { size: 16, strokeWidth: 2 })} Encomenda
                     </button>
                     <button class="btn-cancel" data-choice="cancel" style="padding:12px;font-size:0.88rem">Cancelar</button>
                 </div>

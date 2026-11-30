@@ -1722,3 +1722,25 @@ body.is-offline #app-layout {
     margin-top: 4px;
     line-height: 1.4;
 }
+
+/* ── Biblioteca central de ícones (icons.js v6.91) ── */
+.re-ico {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.re-ico-filled { display: none !important; }
+
+.menu-items li.active .re-ico-outline,
+.bottom-nav-item.active .re-ico-outline {
+    display: none !important;
+}
+
+.menu-items li.active .re-ico-filled {
+    display: inline-block !important;
+}
+
+.bottom-nav-item.active .re-ico-filled {
+    display: block !important;
+}

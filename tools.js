@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// tools.js — Gestão Armazém v6.88
+// tools.js — Gestão Armazém v6.91
 // Ferramentas (com identificação destacada por nº único de 3 ou 4 dígitos),
 // histórico, funcionários, timeline e modais partilhados.
 // Carrega DEPOIS de reports.js e stock.js, ANTES de pats.js.
@@ -151,7 +151,7 @@ async function renderTools() {
 
     list.innerHTML = '';
     if (totalCount === 0) {
-        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div><div class="empty-state-title">Sem ferramentas</div><div class="empty-state-sub">Adiciona ferramentas em Administração → Ferramentas.</div></div>`;
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${ico('wrench', { size: 34, strokeWidth: 1.5 })}</div><div class="empty-state-title">Sem ferramentas</div><div class="empty-state-sub">Adiciona ferramentas em Administração → Ferramentas.</div></div>`;
         return;
     }
 
@@ -173,11 +173,11 @@ async function renderTools() {
     const alocList    = entries.filter(([, t]) => t.status === 'alocada' && !isOverdueTool(t)).sort(_sortByNum);
     const dispList    = entries.filter(([, t]) => t.status !== 'alocada').sort(_sortByNum);
 
-    const TOOL_SVG   = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
-    const RETURN_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-4-4 4-4"/><path d="M5 10h11a4 4 0 0 1 0 8h-1"/></svg>`;
-    const USER_SVG   = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
-    const CLOCK_SVG  = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-    const CHEV_SVG   = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`;
+    const TOOL_SVG   = ico('wrench',        { size: 18, strokeWidth: 2 });
+    const RETURN_SVG = ico('undo',          { size: 14, strokeWidth: 2.2 });
+    const USER_SVG   = ico('user',          { size: 11, strokeWidth: 2.2 });
+    const CLOCK_SVG  = ico('clock',         { size: 11, strokeWidth: 2.2 });
+    const CHEV_SVG   = ico('chevron-right', { size: 14, strokeWidth: 2.4 });
 
     function _matchesFilters(t) {
         const isAv      = t.status !== 'alocada';
@@ -333,7 +333,7 @@ async function renderTools() {
     list.appendChild(listFrag);
 
     if (rendered === 0) {
-        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><div class="empty-state-title">Sem resultados</div><div class="empty-state-sub">Nenhuma ferramenta corresponde à pesquisa ou filtro.</div></div>`;
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${ico('search', { size: 34, strokeWidth: 1.5 })}</div><div class="empty-state-title">Sem resultados</div><div class="empty-state-sub">Nenhuma ferramenta corresponde à pesquisa ou filtro.</div></div>`;
     }
 }
 
@@ -347,7 +347,7 @@ async function renderAdminTools() {
         list.innerHTML = '<div class="empty-msg">Nenhuma ferramenta registada.</div>'; return;
     }
 
-    const HIST_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    const HIST_SVG = ico('clock', { size: 13, strokeWidth: 2.2 });
 
     const sorted = Object.entries(data).sort(([, a], [, b]) => {
         const ia = _parseToolIdentity(a);
@@ -485,6 +485,7 @@ async function openHistoryModal(toolId, toolName) {
 }
 
 async function assignTool(worker) {
+    if (!requireManagerAccess()) return;
     const dataEntrega = new Date().toISOString();
     const id = toolToAllocate;
     cache.ferramentas.data[id] = {
@@ -500,6 +501,7 @@ async function assignTool(worker) {
 }
 
 async function returnTool(id) {
+    if (!requireManagerAccess()) return;
     const colaborador     = cache.ferramentas.data[id]?.colaborador || '';
     const dataEntregaOrig = cache.ferramentas.data[id]?.dataEntrega || '';
     cache.ferramentas.data[id] = {
@@ -634,7 +636,7 @@ async function renderWorkers() {
 
         const lbl = $el('span', { className: 'admin-list-label', textContent: w.nome });
         const btn = $el('button', { className: 'admin-list-delete' });
-        btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>';
+        btn.innerHTML = ico('trash', { size: 13, strokeWidth: 2 });
         btn.onclick = () => openConfirmModal({
             title: 'Apagar funcionário?',
             desc: `"${w.nome}" será removido permanentemente.`,
@@ -659,6 +661,7 @@ async function deleteWorker(id) {
 let toolToAllocate = null;
 
 async function openModal(id) {
+    if (!requireManagerAccess()) return;
     const data    = await fetchCollection('funcionarios');
     const workers = data ? Object.entries(data).map(([wid, v]) => ({ id: wid, nome: v.nome })) : [];
     if (workers.length === 0) return showToast('Adicione funcionários na Administração', 'error');
@@ -691,10 +694,10 @@ async function openModal(id) {
 let confirmCallback = null;
 
 const _CONFIRM_ICONS = {
-    danger:  { svg: '<svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>', color: '#dc2626' },
-    success: { svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>', color: '#16a34a' },
-    confirm: { svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>', color: '#2563eb' },
-    warn:    { svg: '<svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" style="color:#ca8a04"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>', color: '#ca8a04' },
+    danger:  { svg: ico('trash',          { size: 18, strokeWidth: 2,   color: '#dc2626' }), color: '#dc2626' },
+    success: { svg: ico('check',          { size: 18, strokeWidth: 2.5, color: '#16a34a' }), color: '#16a34a' },
+    confirm: { svg: ico('clock',          { size: 18, strokeWidth: 2,   color: '#2563eb' }), color: '#2563eb' },
+    warn:    { svg: ico('alert-triangle', { size: 18, strokeWidth: 2,   color: '#ca8a04' }), color: '#ca8a04' },
 };
 
 function openConfirmModal({ title, desc, onConfirm, type = 'danger', okLabel = null, hideCancel = false }) {
@@ -878,7 +881,7 @@ async function openToolTimeline() {
                 icoEl.className   = 'tl-tool-num';
                 icoEl.textContent = ev.toolNum;
             } else {
-                icoEl.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+                icoEl.innerHTML = ico('wrench', { size: 15, strokeWidth: 2 });
             }
 
             const info = $el('div', { className: 'tl-info' });

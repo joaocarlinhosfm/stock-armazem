@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SERVICE WORKER — Hiperfrio v6.90
+// SERVICE WORKER — Hiperfrio v6.91
 // Estratégia: network-first para app assets, cache-first para libs imutáveis.
 // Pré-cache de app shell garante que a PWA arranca offline no primeiro uso
 // após instalação (antes disto, abrir offline no primeiro boot deixava ecrã branco).
 // ─────────────────────────────────────────────────────────────────────────────
-const SW_VERSION = 'hiperfrio-v6.90';
+const SW_VERSION = 'hiperfrio-v6.91';
 
 // Ficheiro partilhado pendente (Web Share Target). Em memória do SW, expira em 60s
 // para evitar servir um ficheiro stale de uma partilha antiga.
@@ -27,26 +27,27 @@ const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './base.css?v=6.90',
-    './stock.css?v=6.90',
-    './operacoes.css?v=6.90',
-    './utils.js?v=6.90',
-    './auth.js?v=6.90',
-    './reports.js?v=6.90',
-    './stock.js?v=6.90',
-    './stockimport.js?v=6.90',
-    './backup.js?v=6.90',
-    './tools.js?v=6.90',
-    './settings.js?v=6.90',
-    './clientes.js?v=6.90',
-    './pat-map.js?v=6.90',
-    './pats.js?v=6.90',
-    './guias.js?v=6.90',
-    './encomendas.js?v=6.90',
-    './inventory.js?v=6.90',
-    './notas.js?v=6.90',
-    './dashboard.js?v=6.90',
-    './app.js?v=6.90',
+    './base.css?v=6.91',
+    './stock.css?v=6.91',
+    './operacoes.css?v=6.91',
+    './icons.js?v=6.91',
+    './utils.js?v=6.91',
+    './auth.js?v=6.91',
+    './reports.js?v=6.91',
+    './stock.js?v=6.91',
+    './stockimport.js?v=6.91',
+    './backup.js?v=6.91',
+    './tools.js?v=6.91',
+    './settings.js?v=6.91',
+    './clientes.js?v=6.91',
+    './pat-map.js?v=6.91',
+    './pats.js?v=6.91',
+    './guias.js?v=6.91',
+    './encomendas.js?v=6.91',
+    './inventory.js?v=6.91',
+    './notas.js?v=6.91',
+    './dashboard.js?v=6.91',
+    './app.js?v=6.91',
     './icon-192.png',
     './icon-512.png',
 ];
