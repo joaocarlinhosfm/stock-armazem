@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   stock.css — Gestão Armazém v7.00
+   stock.css — Gestão Armazém v7.01
    Dashboard v4, Stock (mobile swipe + desktop grid), Imagens de Produto,
    Detalhe de Produto, Inventário Guiado, Calculadora de Peso e Ferramentas.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -1973,7 +1973,7 @@ body.worker-mode .tool-return-btn { display: none !important; }
 @media (min-width: 960px) {
     .dv4-split {
         grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
-        align-items: stretch;
+        align-items: start;
     }
 }
 
@@ -2106,6 +2106,18 @@ body.worker-mode .tool-return-btn { display: none !important; }
 
 /* ── Alertas, listas, gráfico & gases dentro do Hub ──────────────────────── */
 .dv4-alerts { display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; }
+
+.dv4-alerts-sep {
+    font-size: .64rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    opacity: .72;
+    padding: 10px 6px 4px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+}
 
 .dv4-alert { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 6px; border: none; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; color: var(--text-main); -webkit-tap-highlight-color: transparent; }
 
@@ -3021,7 +3033,8 @@ body.worker-mode .tool-return-btn { display: none !important; }
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 340px;
+    min-height: 0;
+    max-height: 440px;
     overflow-y: auto;
     padding-right: 2px;
 }
@@ -3039,6 +3052,7 @@ body.worker-mode .tool-return-btn { display: none !important; }
 .dv4-nota-row {
     display: flex;
     align-items: flex-start;
+    flex-shrink: 0;
     gap: 10px;
     padding: 9px 10px 9px 12px;
     border-radius: 12px;

@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SERVICE WORKER — Hiperfrio v7.00
+// SERVICE WORKER — Hiperfrio v7.01
 // Estratégia: network-first para app assets, cache-first para libs imutáveis.
 // Pré-cache de app shell garante que a PWA arranca offline no primeiro uso
 // após instalação (antes disto, abrir offline no primeiro boot deixava ecrã branco).
 // ─────────────────────────────────────────────────────────────────────────────
-const SW_VERSION = 'hiperfrio-v7.00';
+const SW_VERSION = 'hiperfrio-v7.01';
 
 // Ficheiro partilhado pendente (Web Share Target). Em memória do SW, expira em 60s
 // para evitar servir um ficheiro stale de uma partilha antiga.
@@ -27,30 +27,30 @@ const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './base.css?v=7.00',
-    './stock.css?v=7.00',
-    './operacoes.css?v=7.00',
-    './admin.css?v=7.00',
-    './drawers.css?v=7.00',
-    './relatorios.css?v=7.00',
-    './icons.js?v=7.00',
-    './utils.js?v=7.00',
-    './auth.js?v=7.00',
-    './reports.js?v=7.00',
-    './stock.js?v=7.00',
-    './stockimport.js?v=7.00',
-    './backup.js?v=7.00',
-    './tools.js?v=7.00',
-    './settings.js?v=7.00',
-    './clientes.js?v=7.00',
-    './pat-map.js?v=7.00',
-    './pats.js?v=7.00',
-    './guias.js?v=7.00',
-    './encomendas.js?v=7.00',
-    './inventory.js?v=7.00',
-    './notas.js?v=7.00',
-    './dashboard.js?v=7.00',
-    './app.js?v=7.00',
+    './base.css?v=7.01',
+    './stock.css?v=7.01',
+    './operacoes.css?v=7.01',
+    './admin.css?v=7.01',
+    './drawers.css?v=7.01',
+    './relatorios.css?v=7.01',
+    './icons.js?v=7.01',
+    './utils.js?v=7.01',
+    './auth.js?v=7.01',
+    './reports.js?v=7.01',
+    './stock.js?v=7.01',
+    './stockimport.js?v=7.01',
+    './backup.js?v=7.01',
+    './tools.js?v=7.01',
+    './settings.js?v=7.01',
+    './clientes.js?v=7.01',
+    './pat-map.js?v=7.01',
+    './pats.js?v=7.01',
+    './guias.js?v=7.01',
+    './encomendas.js?v=7.01',
+    './inventory.js?v=7.01',
+    './notas.js?v=7.01',
+    './dashboard.js?v=7.01',
+    './app.js?v=7.01',
     './icon-192.png',
     './icon-512.png',
 ];

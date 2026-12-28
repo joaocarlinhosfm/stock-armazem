@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   base.css — Gestão Armazém v6.96
+   base.css — Gestão Armazém v7.01
    Variáveis, reset, temas, layout global (header, sidebar, bottom-nav, FAB),
    login, formulários, botões, modais base, toasts e lightbox de imagem.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -68,6 +68,7 @@
         box-shadow: none !important;
         transition: none !important;
     }
+    #side-menu .menu-header { display: none !important; }
     #close-menu    { display: none !important; }
     #menu-overlay  { display: none !important; }
     #bottom-nav    { display: none !important; }
@@ -334,31 +335,34 @@ header h1 { display: none; }
     gap: 0;
 }
 
-.menu-group-label {
-    font-size: 0.57rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
+.menu-items li.menu-group-label {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.10em;
     text-transform: uppercase;
     color: var(--text-muted);
-    padding: 14px 10px 3px;
-    opacity: 0.4;
+    padding: 12px 10px 4px;
+    opacity: 0.55;
     list-style: none;
     background: none !important;
     cursor: default;
     pointer-events: none;
+    border-radius: 0;
 }
 
-.menu-group-label:first-child { padding-top: 4px; }
+.menu-items li.menu-group-label:first-child { padding-top: 4px; }
 
-.menu-group-divider {
+.menu-items li.menu-group-divider {
     height: 1px;
+    min-height: 1px;
     background: var(--border) !important;
-    margin: 4px 10px;
-    opacity: 0.3;
+    margin: 6px 10px;
+    opacity: 0.45;
     list-style: none;
     padding: 0;
     border: none;
     border-radius: 0;
+    cursor: default;
     pointer-events: none;
     flex-shrink: 0;
 }
@@ -390,10 +394,10 @@ header h1 { display: none; }
 .menu-items li.active::after {
     content: '';
     position: absolute;
-    right: -8px; top: 50%;
+    left: 0; top: 50%;
     transform: translateY(-50%);
-    width: 3px; height: 55%;
-    border-radius: 99px 0 0 99px;
+    width: 3px; height: 56%;
+    border-radius: 0 99px 99px 0;
     background: var(--primary);
 }
 

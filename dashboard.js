@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// dashboard.js — Gestão Armazém v7.00
+// dashboard.js — Gestão Armazém v7.01
 // Dashboard v5 (Opção C.2 Split):
 //   • KPI Strip compacto (64px) no topo — 5 indicadores clicáveis
 //   • Hub Operacional unificado com abas à esquerda (Alertas · PATs ·
@@ -134,6 +134,8 @@ function _dvSeries(rows, field, liveValue) {
 // ── Helpers pequenos ─────────────────────────────────────────────────────────
 
 const _dvPl = (n, s, p) => n === 1 ? s : p;
+const _dvFmtKg = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
+const _dvFmtNum = v => Number(v).toLocaleString('pt-PT', { maximumFractionDigits: 2 });
 
 function _dvEmpty(text) {
     return `<div class="dv4-empty">${_dvIco('check', 16)}<span>${escapeHtml(text)}</span></div>`;
@@ -208,8 +210,8 @@ function _dvAlerts(c) {
     c.gases.filter(g => g.qty <= g.alertAt).forEach(g => {
         const pct = Math.round(Math.max(0, Math.min(1, g.qty / g.max)) * 100);
         out.push({ sev: 'bad', ico: 'gas', act: 'stock',
-            title: `${esc(g.name)} baixo: ${(Math.round(g.qty * 10) / 10).toFixed(1)} kg`,
-            sub: `${pct}% da garrafa · alerta aos ${g.alertAt} kg` });
+            title: `${esc(g.name)} baixo: ${_dvFmtKg(g.qty)} kg`,
+            sub: `${pct}% da garrafa · alerta aos ${_dvFmtNum(g.alertAt)} kg` });
     });
 
     if (c.atraso.length) {
@@ -231,7 +233,7 @@ function _dvAlerts(c) {
     if (c.encParciais > 0) {
         out.push({ sev: 'warn', ico: 'truck', act: 'enc', id: 'parcial',
             title: `${c.encParciais} ${_dvPl(c.encParciais, 'encomenda parcial', 'encomendas parciais')}`,
-            sub: `Faltam receber ${c.encFaltam} un` });
+            sub: `Faltam receber ${_dvFmtNum(c.encFaltam)} un` });
     }
     if (c.encPendentes > 0) {
         out.push({ sev: 'info', ico: 'truck', act: 'enc', id: 'pendente',
@@ -413,18 +415,22 @@ function _dvHubPanelHtml(tab, c, alerts) {
     const esc = escapeHtml;
 
     if (tab === 'alertas') {
-        const nAtt = alerts.filter(a => a.sev !== 'info').length;
+        const attn = alerts.filter(a => a.sev !== 'info');
+        const info = alerts.filter(a => a.sev === 'info');
+        const nAtt = attn.length;
         const hd = `<div class="dv4-hub-panel-hd">
             <span class="dv4-hub-panel-sub">${nAtt ? `${nAtt} ${_dvPl(nAtt, 'item requer atenção', 'itens requerem atenção')}` : 'Operação em dia'}</span>
         </div>`;
         if (!alerts.length) return hd + _dvEmpty('Sem alertas. Tudo em ordem.');
-        const rows = alerts.map(a => `
+        const renderRow = a => `
             <button type="button" class="dv4-alert dv4-sev-${a.sev}" data-dv-act="${a.act}"${a.id ? ` data-dv-id="${a.id}"` : ''}>
                 <span class="dv4-alert-ico">${_dvIco(a.ico, 17)}</span>
                 <span class="dv4-alert-txt"><b>${a.title}</b><small>${a.sub}</small></span>
                 <span class="dv4-alert-go">${_dvIco('chev', 16)}</span>
-            </button>`).join('');
-        return hd + `<div class="dv4-alerts">${rows}</div>`;
+            </button>`;
+        const attnHtml = attn.length ? attn.map(renderRow).join('') : _dvEmpty('Sem alertas críticos.');
+        const infoHtml = info.length ? `<div class="dv4-alerts-sep">Informativo</div>${info.map(renderRow).join('')}` : '';
+        return hd + `<div class="dv4-alerts">${attnHtml}${infoHtml}</div>`;
     }
 
     if (tab === 'pats') {
@@ -495,7 +501,7 @@ function _dvHubPanelHtml(tab, c, alerts) {
     if (tab === 'gases') {
         const gases = c.gases || [];
         const tot   = gases.reduce((s, g) => s + g.qty, 0);
-        const fmt   = v => (Math.round(v * 10) / 10).toFixed(1);
+        const fmt   = _dvFmtKg;
         const hd = `<div class="dv4-hub-panel-hd">
             <span class="dv4-hub-panel-sub">${gases.length} ${_dvPl(gases.length, 'tipo', 'tipos')} · ${fmt(tot)} kg no total</span>
             <button type="button" class="dv4-link" data-dv-act="stock">Ver stock →</button>
@@ -531,7 +537,7 @@ function _dvHubCard(c, alerts) {
 
     const tabs = [
         { key: 'alertas',  label: 'Alertas',     cnt: nAtt,           tone: hasBad ? 'bad' : (nAtt ? 'warn' : 'ok') },
-        { key: 'pats',     label: 'PATs',        cnt: c.patPendentes, tone: c.patUrgentes.length ? 'bad' : '' },
+        { key: 'pats',     label: 'PATs',        cnt: c.patPendentes, tone: '' },
         { key: 'enc',      label: 'Encomendas',  cnt: c.encActivas,   tone: '' },
         { key: 'tools',    label: 'Ferramentas', cnt: c.alocadas,     tone: c.atraso.length ? 'warn' : '' },
     ];
