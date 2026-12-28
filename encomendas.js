@@ -554,7 +554,7 @@ function _renderEncDetailLinhas(id, { preserveScroll = false } = {}) {
                 </div>
             </div>` : '';
 
-        return `<div class="enc-detail-linha${isOpen ? ' is-inline-open' : ''}">
+        return `<div class="enc-detail-linha${isOpen ? ' is-inline-open' : ''}" data-enc-linha="${escapeHtml(String(idx))}">
             <div class="enc-detail-linha-top">
                 <div style="flex:1;min-width:0">
                     ${l.ref ? `<span class="enc-detail-ref">${escapeHtml(l.ref)}</span> ` : ''}
@@ -813,6 +813,8 @@ async function confirmarEntrada() {
         renderEncList();
         if ($id('enc-produtos-view')?.style.display !== 'none') renderEncProdutos();
         _renderEncDetailLinhas(encId, { preserveScroll: true });
+        const updatedLinha = document.querySelector(`#enc-detail-linhas .enc-detail-linha[data-enc-linha="${CSS.escape(String(lIdx))}"]`);
+        if (updatedLinha && typeof motionPulseRow === 'function') motionPulseRow(updatedLinha);
         loadEncomendas(true);
     } catch(e) {
         showToast('Erro: ' + e.message, 'error');

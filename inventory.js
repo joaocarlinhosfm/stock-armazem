@@ -320,7 +320,11 @@ function _renderInvStep() {
 function invQtyDelta(delta) {
     const el = $id('inv-qtd');
     if (!el) return;
-    el.value = Math.max(0, (parseFloat(el.value) || 0) + delta);
+    const next = Math.max(0, Math.round(((parseFloat(el.value) || 0) + delta) * 1000) / 1000);
+    el.value = next;
+    el.classList.remove('inv-qty-bump');
+    void el.offsetWidth;
+    el.classList.add('inv-qty-bump');
     el.focus();
 }
 
@@ -332,19 +336,33 @@ function invConfirm() {
         _invChanges[id] = val;
         _invSkipped.delete(id);
     }
-    if (_invIdx < _invItems.length - 1) { _invIdx++; _renderInvStep(); }
-    else _finishInventory();
+    if (_invIdx < _invItems.length - 1) {
+        _invIdx++;
+        _renderInvStep();
+        if (typeof motionDeckStep === 'function') motionDeckStep(document.querySelector('#inv-modal .inv-product-body'), 'next');
+    } else {
+        _finishInventory();
+    }
 }
 
 function invSkip() {
     const [id] = _invItems[_invIdx] || [];
     if (id) _invSkipped.add(id);
-    if (_invIdx < _invItems.length - 1) { _invIdx++; _renderInvStep(); }
-    else _finishInventory();
+    if (_invIdx < _invItems.length - 1) {
+        _invIdx++;
+        _renderInvStep();
+        if (typeof motionDeckStep === 'function') motionDeckStep(document.querySelector('#inv-modal .inv-product-body'), 'skip');
+    } else {
+        _finishInventory();
+    }
 }
 
 function invPrev() {
-    if (_invIdx > 0) { _invIdx--; _renderInvStep(); }
+    if (_invIdx > 0) {
+        _invIdx--;
+        _renderInvStep();
+        if (typeof motionDeckStep === 'function') motionDeckStep(document.querySelector('#inv-modal .inv-product-body'), 'prev');
+    }
 }
 
 function closeInventory() {

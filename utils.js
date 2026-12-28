@@ -26,7 +26,6 @@ const SVG_EDIT   = ico('edit',    { size: 13, strokeWidth: 2 });
 const SVG_DEL    = ico('trash',   { size: 13, strokeWidth: 2 });
 const SVG_CHECK  = ico('check',   { size: 11, strokeWidth: 3, color: 'white' });
 const SVG_ARROW  = ico('arrow-right', { size: 14, strokeWidth: 2.4 });
-const SVG_INFO   = ico('info',    { size: 14, strokeWidth: 2 });
 const SVG_USER   = ico('user',    { size: 12, strokeWidth: 1.9 });
 const SVG_CAL    = ico('calendar',{ size: 12, strokeWidth: 1.9 });
 const SVG_MAP    = ico('map',     { size: 12, strokeWidth: 2 });
@@ -183,10 +182,12 @@ function escapeHtml(str) {
 }
 
 // ── Toast de feedback ─────────────────────────────────────────────────────────
-function showToast(msg, type = 'success') {
+function showToast(msg, type = 'success', opts = null) {
     const container = $id('toast-container');
+    if (!container) return;
     const t = $el('div', { className: 'toast' });
     if (type === 'error') t.style.borderLeftColor = 'var(--danger)';
+    else if (type === 'info') t.style.borderLeftColor = 'var(--primary)';
     const icon = $el('span');
     icon.style.cssText = 'display:inline-flex;align-items:center;flex-shrink:0';
     icon.innerHTML = type === 'error'
@@ -194,12 +195,37 @@ function showToast(msg, type = 'success') {
         : type === 'info'
             ? ico('info', { size: 16, strokeWidth: 2.2, color: 'var(--primary)' })
             : ico('check-circle', { size: 16, strokeWidth: 2.2, color: 'var(--success)' });
-    const text = $el('span');
+    const text = $el('span', { className: 'toast-msg' });
     text.textContent = msg;
     t.appendChild(icon);
     t.appendChild(text);
+
+    const hasUndo = !!(opts && typeof opts.onUndo === 'function');
+    const ttl = (opts && opts.duration) || (hasUndo ? 4500 : 3000);
+    let dismissed = false;
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        t.classList.add('toast-out');
+        setTimeout(() => t.remove(), 240);
+    };
+
+    if (hasUndo) {
+        const btn = $el('button', {
+            type: 'button',
+            className: 'toast-undo-btn',
+            textContent: opts.undoLabel || 'Desfazer',
+        });
+        btn.addEventListener('click', () => {
+            btn.disabled = true;
+            dismiss();
+            try { opts.onUndo(); } catch (e) { console.warn('[Toast] undo erro:', e?.message); }
+        });
+        t.appendChild(btn);
+    }
+
     container.appendChild(t);
-    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000);
+    setTimeout(dismiss, ttl);
 }
 
 // ── Formatar data ISO para pt-PT ──────────────────────────────────────────────

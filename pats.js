@@ -317,6 +317,17 @@ function _buildPatCardDesktop(id, pat, tab, estabCount) {
     if (isHist)     cardClass += ' pat-card-historico';
     const card = $el('div');
     card.className = cardClass;
+    card.dataset.patId = id;
+    if (typeof _normEstabKey === 'function' && pat.estabelecimento) {
+        const ek = _normEstabKey(pat.estabelecimento);
+        card.dataset.estabKey = ek;
+        card.addEventListener('pointerenter', () => {
+            if (typeof patMapHighlightEstab === 'function') patMapHighlightEstab(ek);
+        });
+        card.addEventListener('pointerleave', () => {
+            if (typeof patMapHighlightEstab === 'function') patMapHighlightEstab(null);
+        });
+    }
 
     // ── Accent bar (flex, não absolute) ──────────────────────────────────
     const accent = $el('div', { className: 'pat-card-accent' });
@@ -471,6 +482,7 @@ function _buildPatCardMobile(id, pat, tab, estabCount) {
     if (isHist)                cardClass += ' pat-card-historico';
     if (isSelected)            cardClass += ' pat-card-selected';
     card.className = cardClass;
+    card.dataset.patId = id;
 
     const bar = $el('div', { className: 'pat-card-bar' });
     card.appendChild(bar);
@@ -1521,9 +1533,25 @@ async function marcarPatLevantado(id, { onDone, worker } = {}) {
                 // 2 — Desconta o stock dos produtos (delta seguro em multi-utilizador)
                 const res = await _patDescontarStock([id]);
                 if (comProdutos) renderList();
+                if (typeof patMapHighlightEstab === 'function') patMapHighlightEstab(null);
 
-                renderPats();
+                // Feedback local: roll no botão + colapso do cartão + roll do contador
+                const cardEl = document.querySelector(`#pat-list .pat-card[data-pat-id="${CSS.escape(id)}"]`);
+                const btnEl  = cardEl?.querySelector('.pat-btn-levantado');
+                const cntEl  = document.querySelector('#pat-tab-pendentes .pat-tab-cnt');
+                if (cntEl && typeof motionRollText === 'function') {
+                    const curN = parseInt(cntEl.textContent, 10);
+                    if (Number.isFinite(curN) && curN > 0) motionRollText(cntEl, String(curN - 1), 'down');
+                }
+                if (btnEl && typeof motionRollText === 'function') {
+                    btnEl.style.minWidth = Math.round(btnEl.getBoundingClientRect().width) + 'px';
+                    motionRollText(btnEl, 'Levantada ✓', 'up');
+                }
                 _patLevantarResumo(res, comProdutos ? 'Levantado — stock descontado!' : 'Pedido marcado como levantado!');
+                if (cardEl && typeof motionCollapse === 'function') {
+                    await new Promise(resolve => setTimeout(() => motionCollapse(cardEl, resolve), 180));
+                }
+                renderPats();
                 if (typeof onDone === 'function') await onDone();
             } catch(_e) { showToast('Erro ao actualizar pedido', 'error'); }
         }

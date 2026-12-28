@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// dashboard.js — Gestão Armazém v7.01
+// dashboard.js — Gestão Armazém v7.03
 // Dashboard v5 (Opção C.2 Split):
 //   • KPI Strip compacto (64px) no topo — 5 indicadores clicáveis
 //   • Hub Operacional unificado com abas à esquerda (Alertas · PATs ·
@@ -91,6 +91,9 @@ let _dvLast        = null;         // { c, alerts, series } — último estado c
 let _dvHubTab      = 'alertas';    // 'alertas' | 'pats' | 'enc' | 'tools' | 'gases' | 'evolucao'
 let _dvChartMetric = 'patPendentes';
 let _dvSeq         = 0;            // só a chamada mais recente de renderDashboard desenha
+let _dvGasSelId    = null;         // garrafa seleccionada no modo Object-First
+let _dvGasDraftQty = null;         // valor em edição antes de guardar na Firebase
+let _dvPrevKpis    = null;         // snapshot dos últimos KPIs para roll suave
 
 const _DV_METRICS = [
     { key: 'patPendentes', tab: 'PATs',        title: 'PATs pendentes',      tone: 'info', upBad: true  },
@@ -500,23 +503,51 @@ function _dvHubPanelHtml(tab, c, alerts) {
 
     if (tab === 'gases') {
         const gases = c.gases || [];
-        const tot   = gases.reduce((s, g) => s + g.qty, 0);
         const fmt   = _dvFmtKg;
+        const isMgr = typeof currentRole !== 'undefined' && currentRole === 'manager';
+        if (gases.length && (!_dvGasSelId || !gases.some(g => g.id === _dvGasSelId))) {
+            _dvGasSelId = gases[0].id;
+            _dvGasDraftQty = null;
+        }
+        const liveGases = gases.map(g => (g.id === _dvGasSelId && _dvGasDraftQty != null) ? { ...g, qty: _dvGasDraftQty } : g);
+        const tot = liveGases.reduce((s, g) => s + g.qty, 0);
         const hd = `<div class="dv4-hub-panel-hd">
-            <span class="dv4-hub-panel-sub">${gases.length} ${_dvPl(gases.length, 'tipo', 'tipos')} · ${fmt(tot)} kg no total</span>
+            <span class="dv4-hub-panel-sub" id="dv4-gas-total-sub">${liveGases.length} ${_dvPl(liveGases.length, 'tipo', 'tipos')} · ${fmt(tot)} kg no total${isMgr ? ' · arrasta a garrafa para ajustar' : ''}</span>
             <button type="button" class="dv4-link" data-dv-act="stock">Ver stock →</button>
         </div>`;
-        if (!gases.length) return hd + _dvEmpty('Sem gases refrigerantes registados');
-        const items = gases.map(g => {
+        if (!liveGases.length) return hd + _dvEmpty('Sem gases refrigerantes registados');
+        const items = liveGases.map(g => {
             const isLow = g.qty <= g.alertAt;
-            return `<button type="button" class="dv4-gas${isLow ? ' low' : ''}" data-dv-act="stock">
-                ${_drawGasCylSvg(g)}
+            const isSel = g.id === _dvGasSelId;
+            return `<div class="dv4-gas${isLow ? ' low' : ''}${isSel ? ' is-selected' : ''}" role="slider" tabindex="0"
+                aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="${g.max}" aria-valuenow="${g.qty}"
+                data-gas-id="${esc(g.id)}" data-gas-max="${g.max}" data-gas-alert="${g.alertAt}">
+                <div class="dv4-gas-cyl-wrap">${_drawGasCylSvg(g)}</div>
                 <span class="dv4-gas-name">${esc(g.name)}</span>
                 <span class="dv4-gas-kg">${fmt(g.qty)} kg</span>
-                ${isLow ? '<span class="dv4-chip dv4-chip-bad">Baixo</span>' : ''}
-            </button>`;
+                ${isLow ? '<span class="dv4-chip dv4-chip-bad">Baixo</span>' : '<span class="dv4-gas-hint">OK</span>'}
+            </div>`;
         }).join('');
-        return hd + `<div class="dv4-gases">${items}</div>`;
+
+        const selOrig = gases.find(g => g.id === _dvGasSelId);
+        const selLive = liveGases.find(g => g.id === _dvGasSelId);
+        const dirty   = !!(selOrig && selLive && Math.abs(selLive.qty - selOrig.qty) >= 0.05);
+        const dockHtml = (isMgr && selLive) ? `<div class="dv4-gas-dock" id="dv4-gas-dock">
+            <div class="dv4-gas-dock-info">
+                <b>${esc(selLive.name)}</b>
+                <span>${fmt(selLive.qty)} / ${fmt(selLive.max)} kg · alerta ≤ ${_dvFmtNum(selLive.alertAt)} kg</span>
+            </div>
+            <div class="dv4-gas-dock-ctrl">
+                <button type="button" class="dv4-gas-step" data-dv-act="gas-step" data-dv-id="-1" aria-label="Retirar 1 kg">−1</button>
+                <button type="button" class="dv4-gas-step" data-dv-act="gas-step" data-dv-id="-0.5" aria-label="Retirar 0,5 kg">−0,5</button>
+                <button type="button" class="dv4-gas-step" data-dv-act="gas-step" data-dv-id="0.5" aria-label="Adicionar 0,5 kg">+0,5</button>
+                <button type="button" class="dv4-gas-step" data-dv-act="gas-step" data-dv-id="1" aria-label="Adicionar 1 kg">+1</button>
+                ${dirty ? `<button type="button" class="dv4-gas-save" data-dv-act="gas-save">Guardar</button>
+                           <button type="button" class="dv4-gas-cancel" data-dv-act="gas-cancel" aria-label="Cancelar ajuste">✕</button>` : ''}
+            </div>
+        </div>` : '';
+
+        return hd + `<div class="dv4-gases" id="dv4-gases-wrap">${items}</div>` + dockHtml;
     }
 
     // evolucao
@@ -564,6 +595,7 @@ function _dvHubCard(c, alerts) {
 function _dvHubSet(tab) {
     if (!tab) return;
     _dvHubTab = tab;
+    if (tab !== 'gases') _dvGasDraftQty = null;
     document.querySelectorAll('#dv4-hub-card .dv4-hub-tab').forEach(b => {
         const isAct = b.dataset.dvId === tab;
         b.classList.toggle('active', isAct);
@@ -572,10 +604,147 @@ function _dvHubSet(tab) {
     document.querySelectorAll('.dv4-strip .dv4-kpi-cell[data-dv-act="hub"]').forEach(k => {
         k.classList.toggle('is-active', k.dataset.dvId === tab);
     });
+    const tabBar = document.querySelector('#dv4-hub-card .dv4-hub-tabs');
+    if (tabBar?._mSlider) tabBar._mSlider.sync(false);
     const body = $id('dv4-hub-body');
     if (body && _dvLast?.c) {
         body.innerHTML = _dvHubPanelHtml(tab, _dvLast.c, _dvLast.alerts || []);
+        body.classList.remove('dv4-hub-fade');
+        void body.offsetWidth;
+        body.classList.add('dv4-hub-fade');
+        if (tab === 'gases') _dvBindGasControls();
     }
+}
+
+// ── Controlo Object-First das Garrafas de Gases (drag vertical + teclado) ────
+function _dvRefreshGasView() {
+    const body = $id('dv4-hub-body');
+    if (!body || !_dvLast?.c || _dvHubTab !== 'gases') return;
+    body.innerHTML = _dvHubPanelHtml('gases', _dvLast.c, _dvLast.alerts || []);
+    _dvBindGasControls();
+}
+
+function _dvSetGasDraft(id, nextQty) {
+    const g = _dvLast?.c?.gases?.find(x => x.id === id);
+    if (!g) return;
+    _dvGasSelId = id;
+    const clamped = Math.max(0, Math.min(g.max, Math.round(nextQty * 10) / 10));
+    _dvGasDraftQty = Math.abs(clamped - g.qty) < 0.05 ? null : clamped;
+    _dvRefreshGasView();
+}
+
+async function _dvCommitGasDraft() {
+    if (!requireManagerAccess()) return;
+    const id = _dvGasSelId;
+    const g  = _dvLast?.c?.gases?.find(x => x.id === id);
+    if (!g || _dvGasDraftQty == null) return;
+    const origQty = g.qty;
+    const newQty  = _dvGasDraftQty;
+    const saveBtn = document.querySelector('#dv4-gas-dock .dv4-gas-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '…'; }
+    try {
+        const res = await _commitStockDelta(id, origQty, newQty);
+        if (cache.stock.data?.[id]) cache.stock.data[id].quantidade = res.saved;
+        if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
+        _dvGasDraftQty = null;
+        renderDashboard(false);
+        showToast(`${g.name}: ${_dvFmtKg(origQty)} → ${_dvFmtKg(res.saved)} kg`, 'success', {
+            undoLabel: 'Desfazer',
+            onUndo: async () => {
+                try {
+                    const back = await _commitStockDelta(id, res.saved, origQty);
+                    if (cache.stock.data?.[id]) cache.stock.data[id].quantidade = back.saved;
+                    renderDashboard(false);
+                    showToast(`${g.name} reposto (${_dvFmtKg(back.saved)} kg)`, 'info');
+                } catch (_) {
+                    showToast('Erro ao repor gás', 'error');
+                }
+            }
+        });
+    } catch (e) {
+        console.warn('[Dashboard] erro ao gravar gás:', e?.message);
+        showToast('Erro ao atualizar garrafa', 'error');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Guardar'; }
+    }
+}
+
+function _dvBindGasControls() {
+    const wrap = $id('dv4-gases-wrap');
+    if (!wrap) return;
+    const isMgr = typeof currentRole !== 'undefined' && currentRole === 'manager';
+
+    wrap.querySelectorAll('.dv4-gas[data-gas-id]').forEach(el => {
+        const gid   = el.dataset.gasId;
+        const max   = parseFloat(el.dataset.gasMax) || 1;
+        const alert = parseFloat(el.dataset.gasAlert) || 0;
+
+        el.addEventListener('keydown', e => {
+            if (!isMgr) return;
+            const g = _dvLast?.c?.gases?.find(x => x.id === gid);
+            if (!g) return;
+            const cur = (gid === _dvGasSelId && _dvGasDraftQty != null) ? _dvGasDraftQty : g.qty;
+            if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); _dvSetGasDraft(gid, cur + 0.5); }
+            else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); _dvSetGasDraft(gid, cur - 0.5); }
+            else if (e.key === 'Enter' && _dvGasDraftQty != null) { e.preventDefault(); _dvCommitGasDraft(); }
+            else if (e.key === 'Escape' && _dvGasDraftQty != null) { e.preventDefault(); _dvGasDraftQty = null; _dvRefreshGasView(); }
+        });
+
+        let dragging = false, moved = false;
+        const applyClientY = clientY => {
+            const cyl = el.querySelector('.dv4-gas-cyl-wrap') || el;
+            const r   = cyl.getBoundingClientRect();
+            const topY = r.top + 20, botY = r.bottom - 4;
+            const ratio = Math.max(0, Math.min(1, (botY - clientY) / Math.max(10, botY - topY)));
+            const snapped = Math.round(ratio * max * 2) / 2; // passos de 0,5 kg
+            _dvGasSelId = gid;
+            _dvGasDraftQty = snapped;
+            // Atualiza esta garrafa em 60fps sem desmontar o DOM durante o drag
+            const gLive = { id: gid, name: el.querySelector('.dv4-gas-name')?.textContent || '', qty: snapped, max, alertAt: alert };
+            const isLow = snapped <= alert;
+            el.classList.toggle('low', isLow);
+            el.classList.add('is-selected');
+            el.setAttribute('aria-valuenow', String(snapped));
+            const cylWrap = el.querySelector('.dv4-gas-cyl-wrap');
+            if (cylWrap) cylWrap.innerHTML = _drawGasCylSvg(gLive);
+            const kgEl = el.querySelector('.dv4-gas-kg');
+            if (kgEl) kgEl.textContent = `${_dvFmtKg(snapped)} kg`;
+            const dockSpan = document.querySelector('#dv4-gas-dock .dv4-gas-dock-info span');
+            if (dockSpan) dockSpan.textContent = `${_dvFmtKg(snapped)} / ${_dvFmtKg(max)} kg · alerta ≤ ${_dvFmtNum(alert)} kg`;
+        };
+
+        el.addEventListener('pointerdown', e => {
+            if (!isMgr) { nav('view-search'); return; }
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            dragging = true;
+            moved = false;
+            el.classList.add('is-dragging');
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+            const startY = e.clientY;
+            const onMove = ev => {
+                if (!dragging) return;
+                if (!moved && Math.abs(ev.clientY - startY) > 4) moved = true;
+                if (moved) applyClientY(ev.clientY);
+            };
+            const finish = () => {
+                if (!dragging) return;
+                dragging = false;
+                el.classList.remove('is-dragging');
+                el.removeEventListener('pointermove', onMove);
+                el.removeEventListener('pointerup', finish);
+                el.removeEventListener('pointercancel', finish);
+                if (!moved) {
+                    if (_dvGasSelId !== gid) {
+                        _dvGasSelId = gid;
+                        _dvGasDraftQty = null;
+                    }
+                }
+                _dvRefreshGasView();
+            };
+            el.addEventListener('pointermove', onMove);
+            el.addEventListener('pointerup', finish);
+            el.addEventListener('pointercancel', finish);
+        });
+    });
 }
 
 // ── Montagem ─────────────────────────────────────────────────────────────────
@@ -613,9 +782,38 @@ function _dvDraw(el, c, rows) {
 
     const notasHtml = typeof _dvNotasCard === 'function' ? _dvNotasCard() : '';
 
+    const prevKpis = _dvPrevKpis;
+    _dvPrevKpis = {
+        total: c.total.toLocaleString('pt-PT'),
+        semStock: String(c.semStock),
+        pats: String(c.patPendentes),
+        enc: String(c.encActivas),
+    };
+
     el.innerHTML = _dvHeader()
         + _dvStrip(c, yest)
         + `<div class="dv4-split">${_dvHubCard(c, alerts)}${notasHtml}</div>`;
+
+    // Anexa indicador deslizante contínuo às abas do Hub Operacional
+    const hubTabs = el.querySelector('#dv4-hub-card .dv4-hub-tabs');
+    if (hubTabs && typeof motionAttachSlider === 'function') {
+        motionAttachSlider(hubTabs, '.dv4-hub-tab', { mode: 'underline', insetX: 10 });
+    }
+    if (_dvHubTab === 'gases') _dvBindGasControls();
+
+    // Roll discreto nos KPIs que mudaram face ao render anterior
+    if (prevKpis && typeof motionRollText === 'function') {
+        const valEls = el.querySelectorAll('.dv4-strip .dv4-kpi-cell-val');
+        const keys = ['total', 'semStock', 'pats', 'enc'];
+        keys.forEach((k, i) => {
+            const vEl = valEls[i];
+            if (vEl && prevKpis[k] !== _dvPrevKpis[k]) {
+                vEl.textContent = prevKpis[k];
+                vEl.dataset.mVal = prevKpis[k];
+                motionRollText(vEl, _dvPrevKpis[k], parseInt(_dvPrevKpis[k], 10) > parseInt(prevKpis[k], 10) ? 'up' : 'down');
+            }
+        });
+    }
 
     if (draftText || hadFocus) {
         const nextInp = $id('dv4-notas-inp');
@@ -651,6 +849,16 @@ function _dvAction(act, id) {
         case 'tools':     nav('view-tools'); break;
         case 'enc':       _encNextFilter = id || null; nav('view-encomendas'); break;
         case 'encdetail': if (_encData?.[id]) openEncDetail(id); break;
+        case 'gas-step':  {
+            const g = _dvLast?.c?.gases?.find(x => x.id === _dvGasSelId);
+            if (g) {
+                const cur = _dvGasDraftQty != null ? _dvGasDraftQty : g.qty;
+                _dvSetGasDraft(g.id, cur + (parseFloat(id) || 0));
+            }
+            break;
+        }
+        case 'gas-save':   _dvCommitGasDraft(); break;
+        case 'gas-cancel': _dvGasDraftQty = null; _dvRefreshGasView(); break;
         default:          if (typeof notasHandleAction === 'function') notasHandleAction(act, id); break;
     }
 }

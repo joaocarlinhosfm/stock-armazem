@@ -209,6 +209,7 @@ function _buildGuiaCard(id, g, { grouped = false, locMap = null } = {}) {
 
     const card = $el('div', { className: 'guia-card' });
     if (grouped) card.classList.add('guia-card-grouped');
+    card.dataset.guiaId = id;
 
     // ── Header: técnico + nº + data à esquerda, badge + progresso à direita ──
     const hdr = $el('div', { className: 'guia-card-hdr' });
@@ -307,9 +308,14 @@ function _buildGuiaCard(id, g, { grouped = false, locMap = null } = {}) {
 
             // Em Pendentes, botões são funcionais (só gestor).
             // Em Separadas/Histórico, todos são read-only — nenhum clique desfaz.
+            row.dataset.guiaLinha = `${id}:${lid}`;
             if (_guiasTab === 'pendentes' && currentRole !== 'worker') {
                 btn.addEventListener('click', (ev) => {
                     ev.stopPropagation();
+                    if (typeof motionRollText === 'function') {
+                        btn.style.minWidth = Math.round(btn.getBoundingClientRect().width) + 'px';
+                        motionRollText(btn, !l.recolhido ? '✓ Recolhido' : 'Recolher', 'up');
+                    }
                     toggleLinhaRecolhida(id, lid, !l.recolhido);
                 });
             } else {
@@ -677,7 +683,9 @@ async function toggleLinhaRecolhida(gid, lid, makeRecolhido) {
         }
 
         _renderGuiaDetailLinhas(g);
-        renderGuias();
+        await renderGuias();
+        const settledRow = document.querySelector(`[data-guia-linha="${CSS.escape(gid + ':' + lid)}"]`);
+        if (settledRow && typeof motionPulseRow === 'function') motionPulseRow(settledRow);
         updateGuiasCount();
         if (stockTouched) {
             renderList(window._searchInputEl?.value || '', false);
@@ -701,7 +709,11 @@ async function arquivarGuia(gid) {
         });
         // Actualiza cache local imediatamente
         g.status = 'historico';
-        _guiasCache.lastFetch = 0; // força _fetchGuias a ir ao servidor no próximo render
+        _guiasCache.lastFetch = 0;
+        const cardEl = document.querySelector(`#guias-list .guia-card[data-guia-id="${CSS.escape(gid)}"]`);
+        if (cardEl && typeof motionCollapse === 'function') {
+            await new Promise(resolve => motionCollapse(cardEl, resolve));
+        }
         showToast('Guia arquivada ✓', 'success');
         await renderGuias();
         await updateGuiasCount();

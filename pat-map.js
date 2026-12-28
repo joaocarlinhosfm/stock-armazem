@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// pat-map.js — Gestão Armazém v6.81
+// pat-map.js — Gestão Armazém v6.95
 // Mapa interativo de Pedidos PAT (Leaflet + CARTO + MarkerCluster), pins de
 // insígnias, pin bottom-sheet, painel lateral desktop e geocoding em 3 camadas
 // (/clientes → /geocode-cache → Nominatim).
@@ -134,12 +134,12 @@ async function _persistEstabCoords(nome, coords, clienteNumero = '', clienteId =
     const fbKey = _firebaseGeocodeKey(key);
     try {
         const url = await authUrl(`${BASE_URL}/geocode-cache/${encodeURIComponent(fbKey)}.json`);
-        fetch(url, {
+        _fetchWithTimeout(url, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ lat, lng, ts: Date.now() })
-        }).catch(() => {});
-    } catch(_e) {}
+        }, 12000).catch(e => console.warn('[geocache] falha ao gravar cache:', e?.message));
+    } catch(e) { console.warn('[geocache] falha authUrl:', e?.message); }
 
     // Guardar nas coordenadas do cliente (fonte de verdade)
     const clienteMatch = _findClienteByEstab(nome, clienteNumero, clienteId);
@@ -184,7 +184,7 @@ async function _loadGeocodeCache() {
     // ── Passo 1: Clientes — sempre frescos, nunca em cache ────────────────
     // São a fonte de verdade. Se o utilizador editar coords na administração,
     // a próxima abertura do mapa reflecte sempre as coords actualizadas.
-    const clientes = await _fetchClientes(true); // force=true para ir sempre à Firebase
+    const clientes = await _fetchClientes(false); // usa TTL 5 min (clientes.js invalida/actualiza em edições)
     Object.values(clientes).forEach(c => {
         if (c.lat != null && c.lng != null && c.nome) {
             const key = _normEstabKey(c.nome);
@@ -198,7 +198,7 @@ async function _loadGeocodeCache() {
     if (!_geocodeCacheLoaded) {
         try {
             const url = await authUrl(GEOCODE_CACHE_URL);
-            const res = await fetch(url);
+            const res = await _fetchWithTimeout(url, {}, 15000);
             if (res.ok) {
                 const data = await res.json();
                 if (data && typeof data === 'object') {
@@ -267,9 +267,9 @@ async function _geocodeEstab(nome, saveToFirebase = true, clienteNumero = '', cl
         const encoded = encodeURIComponent(q);
         const url = `https://nominatim.openstreetmap.org/search?q=${encoded}&format=json&limit=1&countrycodes=pt`;
         try {
-            const res = await fetch(url, {
+            const res = await _fetchWithTimeout(url, {
                 headers: { 'Accept-Language': 'pt-PT,pt;q=0.9', 'User-Agent': 'HiperfrioStock/1.0' }
-            });
+            }, 12000);
             if (!res.ok) continue;
             const data = await res.json();
             if (data && data.length > 0) {
@@ -294,9 +294,9 @@ async function _geocodeEstab(nome, saveToFirebase = true, clienteNumero = '', cl
         const fbKey = _firebaseGeocodeKey(key);
         try {
             const url = await authUrl(`${BASE_URL}/geocode-cache/${encodeURIComponent(fbKey)}.json`);
-            fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ keyOriginal: key, lat: null, lng: null, ts: Date.now() }) }).catch(() => {});
-        } catch(_e) {}
+            _fetchWithTimeout(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ keyOriginal: key, lat: null, lng: null, ts: Date.now() }) }, 12000).catch(e => console.warn('[geocache] falha ao gravar null:', e?.message));
+        } catch(e) { console.warn('[geocache] falha authUrl null:', e?.message); }
     }
     return null;
 }
@@ -354,14 +354,6 @@ const _CHAIN_ICONS = [
     },
 ];
 
-function _getChainIcon(nomeEstab, zoom) {
-    const nome = (nomeEstab || '').trim();
-    for (const chain of _CHAIN_ICONS) {
-        if (chain.match.test(nome)) return chain;
-    }
-    return null;
-}
-
 // Tamanho do pin escala com o zoom
 function _pinSizeForZoom(zoom) {
     const w = Math.round(Math.max(31, Math.min(53, 31 * Math.pow(1.15, zoom - 7))));
@@ -385,7 +377,7 @@ function _makePinIcon(count, urgente, separacao, zoom, nome) {
         ? `<div style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;border-radius:99px;font-size:9px;font-weight:800;padding:1px 5px;border:1.5px solid #fff;white-space:nowrap">${count}</div>`
         : '';
     const labelHtml = label
-        ? `<div style="position:absolute;top:${w+6}px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.01em;pointer-events:none;font-family:DM Sans,sans-serif">${label}</div>`
+        ? `<div style="position:absolute;top:${w+6}px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.01em;pointer-events:none;font-family:DM Sans,sans-serif">${escapeHtml(label)}</div>`
         : '';
     const totalH = w + (label ? 28 : 0);
     const html = `<div style="position:relative;width:${w}px;height:${totalH}px">
@@ -413,7 +405,7 @@ function _makeChainIconAtZoom(chain, zoom, urgente, separacao, nome) {
         ? `<img style="width:70%;height:70%;object-fit:contain;display:block" src="${chain.icon}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" alt=""><div style="display:none;font-size:${Math.round(w*0.3)}px;font-weight:800;color:#334155;font-family:DM Sans,sans-serif">${chain.initials||'?'}</div>`
         : `<div style="font-size:${Math.round(w*0.3)}px;font-weight:800;color:#334155;font-family:DM Sans,sans-serif">${chain.initials||'?'}</div>`;
     const labelHtml = label
-        ? `<div style="position:absolute;top:${w+6}px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.01em;pointer-events:none;font-family:DM Sans,sans-serif">${label}</div>`
+        ? `<div style="position:absolute;top:${w+6}px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,0.82);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.01em;pointer-events:none;font-family:DM Sans,sans-serif">${escapeHtml(label)}</div>`
         : '';
     const html = `<div style="position:relative;width:${w}px;height:${totalH}px">
         <div style="width:${w}px;height:${w}px;border-radius:50%;background:#fff;border:2.5px solid #334155;box-shadow:0 2px 8px rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden">
@@ -467,7 +459,6 @@ function _positionSheetNearPin(coords, sheet) {
 
     const sheetW  = sheet.offsetWidth  || 320;
     const sheetH  = sheet.offsetHeight || 200;
-    const vw      = window.innerWidth;
     const vh      = window.innerHeight;
     const margin  = 12;
     const gap     = 14;
@@ -580,8 +571,6 @@ function _renderMapPinSheet(pats) {
 }
 
 function _buildPatDetail([id, pat], allPats) {
-    const dias    = _calcDias(pat.criadoEm);
-    const urgente = dias >= 20;
     const prods   = pat.produtos || [];
 
     const detail = $el('div', { className: 'map-pin-pat-detail' });
@@ -642,8 +631,6 @@ function closeMapPinSheet() {
 function openMapPinGmaps() {
     if (!_mapPinCoords) return;
     const { lat, lng } = _mapPinCoords;
-    const nome = $id('map-pin-estab')?.textContent || '';
-    const q = encodeURIComponent(nome + ', Portugal');
     window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, '_blank');
 }
 
@@ -719,7 +706,6 @@ async function expandPatMap() {
 
     if (loadingTxt) loadingTxt.textContent = 'A carregar pedidos...';
     const pats = await _fetchPats();
-    await _fetchClientes();
     const pendentes = Object.entries(pats || {})
         .filter(([, p]) => p.status !== 'levantado' && p.status !== 'historico');
 
@@ -743,7 +729,6 @@ async function expandPatMap() {
     const groupEntries = Object.entries(groups);
 
     if (loadingTxt) loadingTxt.textContent = 'A carregar localizações guardadas...';
-    _geocodeCacheLoaded = false;
     await _loadGeocodeCache();
 
     const cached  = groupEntries.filter(([k]) => _geocodeCache[k] !== undefined);
@@ -908,7 +893,6 @@ async function openPatMap() {
 
     // Buscar PATs pendentes
     const pats = await _fetchPats();
-    await _fetchClientes();
     const pendentes = Object.entries(pats || {})
         .filter(([, p]) => p.status !== 'levantado' && p.status !== 'historico');
 
@@ -950,7 +934,7 @@ async function openPatMap() {
         const icon = chain ? _makeChainIconAtZoom(chain, z, urgente, separacao, nomeEstab) : _makePinIcon(items.length, urgente, separacao, z, nomeEstab);
         const marker = L.marker([coords.lat, coords.lng], { icon })
             .addTo(_patMapCluster || _patMap);
-        marker._hipMeta = { nome: nomeEstab, count: items.length, urgente, separacao };
+        marker._hipMeta = { key: estabKey, nome: nomeEstab, count: items.length, urgente, separacao };
         const _lat   = coords.lat;
         const _lng   = coords.lng;
         marker.on('click', () => {
@@ -1101,10 +1085,8 @@ async function _openPatMapPanel() {
 
     _patMapPanel.invalidateSize();
 
-    // Buscar PATs pendentes e colocar markers
-    await _loadGeocodeCache();
-    const pats     = await _fetchPats();
-    await _fetchClientes();
+    // Buscar PATs pendentes e localizações em paralelo
+    const [, pats] = await Promise.all([_loadGeocodeCache(), _fetchPats()]);
     const pendentes = Object.entries(pats || {})
         .filter(([, p]) => p.status !== 'levantado' && p.status !== 'historico');
 
@@ -1128,7 +1110,7 @@ async function _openPatMapPanel() {
         const chain     = _CHAIN_ICONS.find(c => c.match.test(nomeEstab));
         const icon      = chain ? _makeChainIconAtZoom(chain, 7, urgente, separacao, nomeEstab) : _makePinIcon(items.length, urgente, separacao, 7, nomeEstab);
         const marker    = L.marker([coords.lat, coords.lng], { icon }).addTo(_patMapPanelCluster || _patMapPanel);
-        marker._hipMeta = { nome: nomeEstab, count: items.length, urgente, separacao };
+        marker._hipMeta = { key: k, nome: nomeEstab, count: items.length, urgente, separacao };
         const _lat = coords.lat, _lng = coords.lng;
         marker.on('click', () => {
             const cur = _getMapPendingPatsForEstab(items[0]?.[1]?.estabelecimento || k);
@@ -1161,4 +1143,25 @@ function closePatMap() {
     _patMapOpen = false;
     $id('main-content')?.classList.remove('map-view-active');
     nav('view-pedidos');
+}
+
+// ── Ligação Lista ↔ Mapa (Desktop): destaca o pin correspondente à PAT em hover ─
+let _patMapHlMarker = null;
+
+function patMapHighlightEstab(estabKey) {
+    if (_patMapHlMarker) {
+        try {
+            _patMapHlMarker.getElement()?.classList.remove('pat-pin-hl');
+            _patMapHlMarker.setZIndexOffset(0);
+        } catch (_) {}
+        _patMapHlMarker = null;
+    }
+    if (!estabKey || !_patMapPanel || !_patMapPanelMkrs.length) return;
+    const match = _patMapPanelMkrs.find(m => m._hipMeta && m._hipMeta.key === estabKey);
+    if (!match) return;
+    _patMapHlMarker = match;
+    try {
+        match.setZIndexOffset(900);
+        match.getElement()?.classList.add('pat-pin-hl');
+    } catch (_) {}
 }

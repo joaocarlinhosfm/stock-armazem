@@ -124,7 +124,17 @@ async function renderTools() {
     const alocCount  = entries.filter(([, t]) => t.status === 'alocada').length;
     const overCount  = entries.filter(([, t]) => isOverdueTool(t)).length;
 
-    const setTxt = (id, v) => { const e = $id(id); if (e) e.textContent = v; };
+    const setTxt = (id, v) => {
+        const e = $id(id);
+        if (!e) return;
+        const prev = parseInt(e.textContent, 10);
+        if (typeof motionRollText === 'function' && Number.isFinite(prev) && prev !== v) {
+            motionRollText(e, String(v), v > prev ? 'up' : 'down');
+        } else {
+            e.textContent = v;
+            e.dataset.mVal = String(v);
+        }
+    };
     setTxt('ts-total', totalCount);
     setTxt('ts-disp',  dispCount);
     setTxt('ts-aloc',  alocCount);
@@ -197,6 +207,7 @@ async function renderTools() {
         const statusCls        = isAv ? 'tool-available' : (isOverdue ? 'tool-overdue' : 'tool-allocated');
 
         const card = $el('div', { className: `tool-card ${statusCls}` });
+        card.dataset.toolId = id;
 
         // Long-press (mobile) / clique direito (desktop) → histórico
         let lpTimer = null;
@@ -493,12 +504,48 @@ async function assignTool(worker) {
 
 async function returnTool(id) {
     if (!requireManagerAccess()) return;
-    const colaborador     = cache.ferramentas.data[id]?.colaborador || '';
-    const dataEntregaOrig = cache.ferramentas.data[id]?.dataEntrega || '';
+    const prevTool        = cache.ferramentas.data[id] ? { ...cache.ferramentas.data[id] } : null;
+    const colaborador     = prevTool?.colaborador || '';
+    const dataEntregaOrig = prevTool?.dataEntrega || '';
+    const label           = prevTool ? _toolDisplayLabel(prevTool) : 'Ferramenta';
     cache.ferramentas.data[id] = {
         ...cache.ferramentas.data[id], status: 'disponivel', colaborador: '', dataEntrega: ''
     };
-    renderTools(); renderDashboard(); showToast('Devolvida!');
+
+    const cardEl = document.querySelector(`#tools-list .tool-card[data-tool-id="${CSS.escape(id)}"]`);
+    const retBtn = cardEl?.querySelector('.tool-return-btn');
+    if (retBtn && typeof motionRollText === 'function') {
+        retBtn.style.minWidth = Math.round(retBtn.getBoundingClientRect().width) + 'px';
+        motionRollText(retBtn, 'Devolvida ✓', 'up');
+    }
+    if (cardEl && typeof motionCollapse === 'function') {
+        cardEl.classList.remove('tool-allocated', 'tool-overdue');
+        cardEl.classList.add('tool-available');
+        await new Promise(resolve => setTimeout(() => motionCollapse(cardEl, resolve), 150));
+    }
+
+    renderTools(); renderDashboard();
+    showToast(`${label} devolvida`, 'success', colaborador ? {
+        undoLabel: 'Desfazer',
+        onUndo: async () => {
+            if (!cache.ferramentas.data?.[id]) return;
+            cache.ferramentas.data[id] = {
+                ...cache.ferramentas.data[id],
+                status: 'alocada', colaborador, dataEntrega: dataEntregaOrig
+            };
+            renderTools(); renderDashboard();
+            try {
+                await apiFetch(`${BASE_URL}/ferramentas/${id}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ status: 'alocada', colaborador, dataEntrega: dataEntregaOrig })
+                });
+                showToast('Devolução anulada', 'info');
+            } catch (_) {
+                invalidateCache('ferramentas'); showToast('Erro ao desfazer.', 'error');
+            }
+        }
+    } : null);
+
     try {
         await apiFetch(`${BASE_URL}/ferramentas/${id}.json`, {
             method: 'PATCH', body: JSON.stringify({ status: 'disponivel', colaborador: '', dataEntrega: '' })
@@ -509,7 +556,7 @@ async function returnTool(id) {
         cache.ferramentas.data[id] = {
             ...cache.ferramentas.data[id], status: 'alocada', colaborador, dataEntrega: dataEntregaOrig
         };
-        invalidateCache('ferramentas'); showToast('Erro ao guardar.', 'error');
+        invalidateCache('ferramentas'); renderTools(); showToast('Erro ao guardar.', 'error');
     }
 }
 

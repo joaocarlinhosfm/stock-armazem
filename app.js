@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v7.01
+// app.js — Gestão Armazém v7.03
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -317,6 +317,7 @@ function nav(viewId, opts = {}) {
         'view-guias':'nav-guias'
     };
     $id(sideMap[viewId])?.classList.add('active');
+    if (typeof motionSyncSliders === 'function') requestAnimationFrame(() => motionSyncSliders(false));
 
     document.querySelectorAll('.bottom-nav-item').forEach(b => b.classList.remove('active'));
     const bnavMap = {
@@ -465,6 +466,7 @@ function switchAdminTab(tab, opts = {}) {
     document.querySelectorAll('.admin-tab').forEach((t, i) =>
         t.classList.toggle('active', i === idx)
     );
+    if (typeof motionSyncSliders === 'function') requestAnimationFrame(() => motionSyncSliders(false));
     ADMIN_TABS.forEach((t, i) => {
         const p = $id(`panel-${t}`);
         if (p) p.classList.toggle('ws-active', i === idx);
@@ -498,9 +500,8 @@ function _applyTheme(theme) {
 
     // Barra de status Android — meta theme-color dinâmica
     const themeColors = {
-        light: '#2563eb',
-        dark:  '#0f172a',
-        
+        light: '#ffffff',
+        dark:  '#1e293b',
     };
     let metaTheme = document.querySelector('meta[name="theme-color"]');
     if (!metaTheme) {
@@ -1101,8 +1102,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v7.01';
-const SW_SCRIPT_URL = 'sw.js?v=7.01';
+const SW_EXPECTED_VERSION = 'hiperfrio-v7.03';
+const SW_SCRIPT_URL = 'sw.js?v=7.03';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

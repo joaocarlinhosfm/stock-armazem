@@ -641,6 +641,7 @@ let _swipeStartX   = 0;
 let _swipeStartY   = 0;
 let _swipeCurrentX = 0;
 let _swipeDragging = false;
+let _swipeArmed    = null; // 'left' | 'right' | null
 let _swipeMeta     = null; // { id, item }
 let _swipeIntent   = null; // 'horizontal' | 'vertical' | null
 
@@ -756,6 +757,11 @@ function _ensureStockListDelegation() {
         _onSwipeEnd();
     }, { passive: true });
 
+    listEl.addEventListener('touchcancel', () => {
+        if (!_swipeDragging) return;
+        _onSwipeCancel();
+    }, { passive: true });
+
     listEl.addEventListener('mousedown', e => {
         if (currentRole === 'worker') return;
         if (e.target.closest('.mc-thumb')) return;
@@ -775,6 +781,7 @@ function _onSwipeStart(card, wrapper, id, item, x, y = 0) {
     _swipeStartY   = y;
     _swipeCurrentX = 0;
     _swipeDragging = true;
+    _swipeArmed    = null;
     _swipeIntent   = null;
 }
 
@@ -795,13 +802,35 @@ function _onSwipeMove(x, y = 0) {
     _swipeWrapper.classList.remove('swiping-left', 'swiping-right');
     if (clamped < -20)     _swipeWrapper.classList.add('swiping-left');
     else if (clamped > 20) _swipeWrapper.classList.add('swiping-right');
+
+    // Detent táctil e visual ao cruzar o limiar de acção
+    const nextArmed = clamped <= -SWIPE_THRESHOLD ? 'left'
+                    : clamped >=  SWIPE_THRESHOLD ? 'right'
+                    : null;
+    if (nextArmed !== _swipeArmed) {
+        _swipeArmed = nextArmed;
+        _swipeWrapper.classList.toggle('is-armed', !!nextArmed);
+        if (nextArmed && navigator.vibrate) {
+            try { navigator.vibrate(10); } catch (_) {}
+        }
+    }
+}
+
+function _onSwipeCancel() {
+    if (!_swipeDragging || !_swipeCard) return;
+    _swipeDragging = false;
+    _swipeCard.classList.remove('is-swiping');
+    _swipeWrapper.classList.remove('swiping-left', 'swiping-right', 'is-armed');
+    snapBack(_swipeCard);
+    _swipeCard = _swipeWrapper = _swipeMeta = null;
+    _swipeArmed = _swipeIntent = null;
 }
 
 function _onSwipeEnd() {
     if (!_swipeDragging || !_swipeCard) return;
     _swipeDragging = false;
     _swipeCard.classList.remove('is-swiping');
-    _swipeWrapper.classList.remove('swiping-left', 'swiping-right');
+    _swipeWrapper.classList.remove('swiping-left', 'swiping-right', 'is-armed');
     if (_swipeIntent === 'horizontal') {
         snapBack(_swipeCard);
         if      (_swipeCurrentX < -SWIPE_THRESHOLD) openDeleteModal(_swipeMeta.id, _swipeMeta.item);
@@ -810,7 +839,7 @@ function _onSwipeEnd() {
         openProductDetail(_swipeMeta.id, _swipeMeta.item);
     }
     _swipeCard = _swipeWrapper = _swipeMeta = null;
-    _swipeIntent = null;
+    _swipeArmed = _swipeIntent = null;
 }
 
 function snapBack(card) {
