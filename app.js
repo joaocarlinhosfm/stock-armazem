@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v6.91
+// app.js — Gestão Armazém v6.96
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -10,7 +10,7 @@
 //   encomendas.js, inventory.js, dashboard.js
 // ─────────────────────────────────────────────────────────────────────────────
 
-// CACHE EM MEMÓRIA — TTL 60s
+// CACHE EM MEMÓRIA — TTL 5 min
 const CACHE_TTL = 300_000; // 5 min — stock de armazém não muda por segundo
 const cache = {
     stock:        { data: null, lastFetch: 0 },
@@ -28,11 +28,12 @@ async function fetchCollection(name, force = false) {
     _fetchPending[name] = (async () => {
         try {
             const url = await authUrl(`${BASE_URL}/${name}.json`);
-            const res = await fetch(url);
+            const res = await _fetchWithTimeout(url, {}, 15000);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data    = await res.json();
             entry.data      = data || {};
             entry.lastFetch = Date.now();
+            if (name === 'stock' && typeof _indexStockMap === 'function') _indexStockMap(entry.data);
             return entry.data;
         } catch (e) {
             console.error(`Erro ao buscar ${name}:`, e);
@@ -146,14 +147,14 @@ async function _syncFixNegativeStock(op, res) {
         let q = null;
         try { const j = await res.clone().json(); if (j && typeof j.quantidade === 'number') q = j.quantidade; } catch (_) {}
         if (q === null) {
-            const r2 = await fetch(await authUrl(op.url.replace(/\.json$/, '/quantidade.json')));
+            const r2 = await _fetchWithTimeout(await authUrl(op.url.replace(/\.json$/, '/quantidade.json')), {}, 12000);
             if (r2.ok) { const v = await r2.json(); if (typeof v === 'number') q = v; }
         }
         if (q !== null && q < 0) {
-            await fetch(await authUrl(op.url), {
+            await _fetchWithTimeout(await authUrl(op.url), {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ quantidade: { '.sv': { increment: Math.round(-q * 1000) / 1000 } } }),
-            });
+            }, 15000);
         }
     } catch (e) { console.warn('[Queue] correcção de stock negativo falhou:', e?.message); }
 }
@@ -170,7 +171,7 @@ async function syncQueue() {
                 const opts = { method: op.method, headers: { 'Content-Type': 'application/json' } };
                 if (op.body) opts.body = op.body;
                 const signedUrl = await authUrl(op.url);
-                const res = await fetch(signedUrl, opts);
+                const res = await _fetchWithTimeout(signedUrl, opts, 20000);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 await _syncFixNegativeStock(op, res);
             } catch(_e) { console.warn('[Queue] falha ao sincronizar op:', op?.method, _e?.message); failed.push(op); }
@@ -202,7 +203,7 @@ async function apiFetch(url, opts = {}) {
         return null;
     }
     const signedUrl = await authUrl(url);
-    const res = await fetch(signedUrl, { ...opts, headers });
+    const res = await _fetchWithTimeout(signedUrl, { ...opts, headers }, 20000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
 }
@@ -222,7 +223,7 @@ function updateOfflineBanner() {
 // FIX: active state só actualizado após acesso confirmado
 // ARQUITECTURA (#18): esta função gere routing + side-effects.
 // Para refactor futuro: separar em _activateView(id) e callbacks por vista.
-function nav(viewId) {
+function nav(viewId, opts = {}) {
     if (['view-admin', 'view-register', 'view-bulk'].includes(viewId) && !requireManagerAccess()) return;
 
     // Actualiza título do header
@@ -232,14 +233,29 @@ function nav(viewId) {
         'view-pedidos':   'Pedidos PAT',
         'view-admin':     'Administração',
         'view-tools':     'Ferramentas',
-        'view-register':  'Novo Artigo',
-        'view-bulk':      'Entrada de Lote',
+        'view-register':  'Novo Produto',
+        'view-bulk':      'Catalogar Lote',
         'view-encomendas':'Encomendas',
         'view-guias':     'Guias Técnicos',
         'view-map':       'Mapa PAT',
     };
+    const viewSlugMap = {
+        'view-dashboard': 'dashboard',
+        'view-search':    'stock',
+        'view-pedidos':   'pedidos',
+        'view-encomendas':'encomendas',
+        'view-guias':     'guias',
+        'view-tools':     'ferramentas',
+        'view-register':  'novo-produto',
+        'view-bulk':      'lote',
+        'view-admin':     'admin',
+    };
     const titleEl = $id('header-page-title');
     if (titleEl && pageTitles[viewId]) titleEl.textContent = pageTitles[viewId];
+    if (!opts.skipHash && viewSlugMap[viewId] && window.history?.replaceState) {
+        const nextHash = '#' + viewSlugMap[viewId];
+        if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
+    }
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     $id(viewId)?.classList.add('active');
@@ -269,7 +285,7 @@ function nav(viewId) {
         if (bulkLoc && !bulkLoc.value.trim()) bulkLoc.value = '';
     }
     if (viewId === 'view-tools')  renderTools();
-    if (viewId === 'view-dashboard') { renderDashboard(true); }
+    if (viewId === 'view-dashboard') { renderDashboard(!opts.skipForce); }
     if (viewId === 'view-encomendas') { _encSetFilter(_encNextFilter || 'pendente'); _encNextFilter = null; loadEncomendas(); }
     if (viewId === 'view-guias') {
         _guiasSearchQ = '';
@@ -467,6 +483,7 @@ function adminMobileOpen(tab) {
     if (tab === 'settings')  { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
     if (tab === 'tools')     renderAdminTools();
     if (tab === 'workers')   renderWorkers();
+    if (tab === 'relatorio') renderRelatorio(true);
 
     menu.style.display   = 'none';
     detail.style.display = 'block';
@@ -481,6 +498,9 @@ function adminMobileOpen(tab) {
 }
 
 function adminMobileBack() {
+    if (_adminMobileActive === 'relatorio' && typeof _relDestroyCharts === 'function') {
+        _relDestroyCharts();
+    }
     _adminMobileActive = null;
     const menu    = $id('admin-mobile-menu');
     const detail  = $id('admin-mobile-detail');
@@ -911,6 +931,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     window.addEventListener('online', async () => {
         updateOfflineBanner();
+        if (typeof reconnectNotas === 'function') reconnectNotas();
         await syncQueue();
     });
 
@@ -944,7 +965,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 _scheduleTokenRenewal(); // re-agenda o timer
             } catch(e) { console.warn('[Auth] falha ao renovar no visibilitychange:', e.message); }
         }
-        // Sincronizar fila offline se houver ligação
+        // Reconectar notas em tempo real + sincronizar fila offline
+        if (typeof reconnectNotas === 'function') reconnectNotas();
         if (navigator.onLine) syncQueue().catch(() => {});
     });
 
@@ -1037,6 +1059,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await apiFetch(`${BASE_URL}/stock.json`, { method:'POST', body:JSON.stringify(payload) });
                 if (!cache.stock.data) cache.stock.data = {};
+                if (typeof _indexStockItem === 'function') _indexStockItem(payload);
                 if (res) { const r = await res.json(); if (r?.name) cache.stock.data[r.name] = payload; }
                 else { cache.stock.data[`_tmp_${Date.now()}`] = payload; }
                 renderDashboard();
@@ -1075,6 +1098,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await apiFetch(`${BASE_URL}/stock.json`, { method:'POST', body:JSON.stringify(payload) });
                 if (!cache.stock.data) cache.stock.data = {};
+                if (typeof _indexStockItem === 'function') _indexStockItem(payload);
                 if (res) { const r = await res.json(); if (r?.name) cache.stock.data[r.name] = payload; }
                 else { cache.stock.data[`_tmp_${Date.now()}`] = payload; }
                 _bulkCount++;
@@ -1125,6 +1149,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const _oldQtyEdit = cache.stock.data?.[id]?.quantidade ?? 0;
         const _oldStockCache = { ...cache.stock.data[id] }; // snapshot para rollback
         cache.stock.data[id] = { ...cache.stock.data[id], ...updated };
+        if (typeof _indexStockItem === 'function') _indexStockItem(cache.stock.data[id]);
         if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
         btn.textContent = 'A guardar...';
         modalClose('edit-modal');
@@ -1238,8 +1263,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v6.91';
-const SW_SCRIPT_URL = 'sw.js?v=6.91';
+const SW_EXPECTED_VERSION = 'hiperfrio-v6.96';
+const SW_SCRIPT_URL = 'sw.js?v=6.96';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

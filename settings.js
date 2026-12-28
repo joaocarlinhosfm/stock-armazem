@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// settings.js — Gestão Armazém v6.81
+// settings.js — Gestão Armazém v6.96
 // Definições e utilitários de manutenção: chave/proxy Anthropic (Claude Vision),
 // palavras-chave OCR, pesquisa de imagens de produtos (SerpApi) e limpeza de
 // referências duplicadas no stock (runDedup).
@@ -35,6 +35,7 @@ function _isProxyUrl(val) {
 }
 
 function saveAnthropicKey() {
+    if (!requireManagerAccess()) return;
     const val = $id('inp-anthropic-key').value.trim();
     if (val && !_isProxyUrl(val) && !val.startsWith('sk-ant-')) {
         showToast('Valor inválido — introduz o URL do Worker (https://...) ou uma chave sk-ant-...', 'error');
@@ -59,7 +60,9 @@ function _updateOcrKeyStatus() {
         text  = 'Não configurada — usa OCR local';
         color = '';
     } else if (_isProxyUrl(val)) {
-        text  = `✓ Claude Vision activo (${new URL(val).hostname})`;
+        let host = val;
+        try { host = new URL(val).hostname || val; } catch (_) {}
+        text  = `✓ Claude Vision activo (${host})`;
         color = 'var(--ok, #16a34a)';
     } else {
         text  = `✓ Claude Vision activo (${val.slice(0,10)}…)`;
@@ -102,6 +105,7 @@ function closeGimgSettings() {
     $id('gimg-settings-modal')?.classList.remove('active');
 }
 function saveGimgKeys() {
+    if (!requireManagerAccess()) return;
     const key = $id('gimg-api-key-input')?.value.trim();
     if (!key) { showToast('Cola a chave SerpApi', 'error'); return; }
     localStorage.setItem(GIMG_KEY_STORAGE, key);
@@ -110,6 +114,7 @@ function saveGimgKeys() {
     closeGimgSettings();
 }
 function clearGimgKeys() {
+    if (!requireManagerAccess()) return;
     localStorage.removeItem(GIMG_KEY_STORAGE);
     showToast('Chave removida');
     _updateGimgStatus();
@@ -122,6 +127,7 @@ function clearGimgKeys() {
 // mais informação (maior quantidade ou mais campos preenchidos) e apaga
 // os restantes via DELETE na Firebase.
 async function runDedup() {
+    if (!requireManagerAccess()) return;
     const btn    = $id('dedup-btn');
     const status = $id('dedup-status');
 
@@ -131,7 +137,7 @@ async function runDedup() {
     try {
         // 1 — Lê o stock completo directamente do servidor (sempre fresco)
         const url  = await authUrl(`${BASE_URL}/stock.json`);
-        const res  = await fetch(url);
+        const res  = await _fetchWithTimeout(url, {}, 20000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -179,36 +185,51 @@ async function runDedup() {
             type: 'danger',
             desc: `Referências com duplicados (${duplicados.length}):\n\n${linhas}\n\nO produto com maior quantidade (ou mais informação) é mantido. Esta acção não pode ser desfeita.`,
             onConfirm: async () => {
-                if (btn) btn.textContent = 'A apagar…';
+                if (btn) { btn.disabled = true; btn.textContent = 'A apagar…'; }
                 if (status) status.textContent = `A apagar ${totalApagar} duplicado(s)…`;
 
                 let apagados = 0;
                 let erros    = 0;
 
-                for (const [, arr] of duplicados) {
-                    // arr já está ordenado: arr[0] = manter, arr[1..] = apagar
-                    for (const [key] of arr.slice(1)) {
-                        try {
-                            await apiFetch(`${BASE_URL}/stock/${key}.json`, { method: 'DELETE' });
-                            // Remove do cache local imediatamente
-                            if (cache.stock.data?.[key]) delete cache.stock.data[key];
-                            apagados++;
-                        } catch (e) {
-                            console.error('[dedup] Erro ao apagar', key, e);
-                            erros++;
+                try {
+                    const keysToDel = [];
+                    for (const [, arr] of duplicados) {
+                        for (const [key] of arr.slice(1)) keysToDel.push(key);
+                    }
+                    const delPatch = {};
+                    keysToDel.forEach(k => { delPatch[k] = null; });
+                    try {
+                        await apiFetch(`${BASE_URL}/stock.json`, { method: 'PATCH', body: JSON.stringify(delPatch) });
+                        keysToDel.forEach(k => { if (cache.stock.data?.[k]) delete cache.stock.data[k]; });
+                        apagados = keysToDel.length;
+                    } catch (_ePatch) {
+                        for (let i = 0; i < keysToDel.length; i += 10) {
+                            const chunk = keysToDel.slice(i, i + 10);
+                            const res = await Promise.allSettled(chunk.map(async key => {
+                                await apiFetch(`${BASE_URL}/stock/${key}.json`, { method: 'DELETE' });
+                                if (cache.stock.data?.[key]) delete cache.stock.data[key];
+                            }));
+                            res.forEach((r, idx) => {
+                                if (r.status === 'fulfilled') apagados++;
+                                else { console.error('[dedup] Erro ao apagar', chunk[idx], r.reason); erros++; }
+                            });
                         }
                     }
+
+                    // Invalida cache e re-renderiza
+                    invalidateCache('stock');
+                    if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
+                    await renderList('', true);
+                    renderDashboard();
+
+                    const msg = erros > 0
+                        ? `${apagados} duplicado(s) removido(s), ${erros} erro(s)`
+                        : `${apagados} duplicado(s) removido(s) ✓`;
+                    if (status) status.textContent = msg;
+                    showToast(msg, erros > 0 ? 'error' : 'ok');
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = 'Varrer ›'; }
                 }
-
-                // Invalida cache e re-renderiza
-                invalidateCache('stock');
-                await renderList('', true);
-
-                const msg = erros > 0
-                    ? `${apagados} duplicado(s) removido(s), ${erros} erro(s)`
-                    : `${apagados} duplicado(s) removido(s) ✓`;
-                if (status) status.textContent = msg;
-                showToast(msg, erros > 0 ? 'error' : 'ok');
             }
         });
 
@@ -225,8 +246,8 @@ function _updateGimgStatus() {
     const key = _getSerpApiKey();
     const el = $id('gimg-api-status');
     if (el) el.textContent = key
-        ? 'SerpApi configurada — pesquisa automática activa'
-        : 'Não configurada — configura o SerpApi para pesquisa automática';
+        ? 'Ativa'
+        : 'Não configurada';
 }
 
 // ── Pré-visualização ao colar URL manual ─────────────────────────────────
@@ -414,6 +435,7 @@ async function testAnthropicProxy() {
 const OCR_KEYWORDS_KEY = 'hiperfrio-ocr-keywords';
 
 function saveOcrKeywords() {
+    if (!requireManagerAccess()) return;
     const val = $id('inp-ocr-keywords').value.trim();
     if (val) localStorage.setItem(OCR_KEYWORDS_KEY, val);
     else localStorage.removeItem(OCR_KEYWORDS_KEY);
@@ -428,4 +450,31 @@ function _getOcrKeywords() {
 function _loadOcrKeywordsInput() {
     const el = $id('inp-ocr-keywords');
     if (el) el.value = _getOcrKeywords().join('\n');
+}
+
+// Exporta o token Firebase actual para uso em scripts locais (expira em ~1h)
+async function exportFirebaseToken() {
+    if (!requireManagerAccess()) return;
+    if (!navigator.onLine) {
+        showToast('Sem ligação — não é possível obter o token offline', 'error');
+        return;
+    }
+    try {
+        const token = await getAuthToken();
+        if (!token) throw new Error('Token indisponível');
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(token);
+        } else {
+            const ta = $el('textarea', { value: token });
+            ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        }
+        showToast('Token copiado para a área de transferência (válido ~1h)', 'ok');
+    } catch (e) {
+        console.warn('[Token] erro ao exportar:', e?.message || e);
+        showToast('Erro ao obter/copiar token Firebase', 'error');
+    }
 }

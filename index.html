@@ -6,25 +6,24 @@
     <title>Gestão Armazém</title>
     
     <link rel="manifest" href="manifest.json">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' data: blob: https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebaseio.com https://*.googleapis.com https://*.firebaseapp.com https://www.gstatic.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://api.anthropic.com https://serpapi.com https://*.workers.dev https://nominatim.openstreetmap.org https://*.basemaps.cartocdn.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://serpapi.com https:; worker-src 'self' blob: https://cdn.jsdelivr.net;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' data: blob: https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebaseio.com https://*.googleapis.com https://*.firebaseapp.com https://www.gstatic.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://api.anthropic.com https://serpapi.com https://*.workers.dev https://nominatim.openstreetmap.org https://*.basemaps.cartocdn.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://serpapi.com https:; frame-src 'self' https://*.firebasedatabase.app https://*.firebaseio.com; worker-src 'self' blob: https://cdn.jsdelivr.net;">
     <meta name="theme-color" content="#2563eb">
     <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://stock-f477e-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=Fraunces:wght@500;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="base.css?v=6.91">
-    <link rel="stylesheet" href="stock.css?v=6.91">
-    <link rel="stylesheet" href="operacoes.css?v=6.91">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="base.css?v=6.96">
+    <link rel="stylesheet" href="stock.css?v=6.96">
+    <link rel="stylesheet" href="operacoes.css?v=6.96">
+    <link rel="stylesheet" href="relatorios.css?v=6.96">
 </head>
 <body>
 
     <!-- Ecrã de login -->
     <div id="role-screen">
-        <div class="ls-bg">
-            <div class="ls-blob ls-blob-1"></div>
-            <div class="ls-blob ls-blob-2"></div>
-            <div class="ls-blob ls-blob-3"></div>
-        </div>
         <div class="ls-card">
             <div class="ls-logo-wrap">
                 <div class="ls-logo-box">
@@ -74,7 +73,6 @@
             </div>
             <div class="ls-header">
                 <h1 class="ls-title">GESTÃO ARMAZÉM</h1>
-                <p class="ls-subtitle">Gestão de Stock &amp; Operações</p>
             </div>
             <div class="ls-divider"></div>
 
@@ -107,7 +105,7 @@
                     <div class="ls-btn-spinner hidden" id="ls-spinner"></div>
                 </button>
             </form>
-            <div class="ls-version">v6.91 · Gestão Armazém</div>
+            <div class="ls-version">v6.96 · Gestão Armazém</div>
         </div>
     </div>
 
@@ -158,7 +156,6 @@
             </div>
             <div class="header-logo-text">
                 <span class="header-brand">Gestão Armazém</span>
-                <span class="header-tagline">Gestão de Stock</span>
             </div>
         </div>
 
@@ -397,7 +394,6 @@
             <div class="tools-header">
                 <div>
                     <h2>Ferramentas</h2>
-                    <div class="tools-header-sub" id="tools-header-sub"></div>
                 </div>
                 <button type="button" class="btn-timeline" onclick="openToolTimeline()" title="Ver timeline">
                     <span data-ico="clock" data-size="14" data-stroke="2.1"></span>
@@ -428,12 +424,6 @@
                 <button type="button" id="inp-tools-search-clear" class="tools-search-clear hidden" onclick="toolsSearchClear()" aria-label="Limpar pesquisa">
                     <span data-ico="close" data-size="14" data-stroke="2.2"></span>
                 </button>
-            </div>
-            <div class="tools-filter-row">
-                <button type="button" class="tools-filter-btn active" data-filter="all" onclick="toolsFilterSet(this,'all')">Todas</button>
-                <button type="button" class="tools-filter-btn" data-filter="disponivel" onclick="toolsFilterSet(this,'disponivel')">Em armazém</button>
-                <button type="button" class="tools-filter-btn" data-filter="alocada" onclick="toolsFilterSet(this,'alocada')">Em campo</button>
-                <button type="button" class="tools-filter-btn tools-filter-overdue" id="tools-filter-overdue" data-filter="overdue" onclick="toolsFilterSet(this,'overdue')" style="display:none">Em atraso</button>
             </div>
             <div id="tools-list"></div>
         </div>
@@ -513,7 +503,7 @@
                     <span class="form-hint">Nível máximo e limiar de alerta para o card de gases no dashboard</span>
                 </div>
                 <div class="form-group"><label for="inp-notas">NOTAS (opcional)</label><textarea id="inp-notas" class="blue-input textarea-input" placeholder="Observações, estado, localização alternativa..." rows="2" oninput="this.value=this.value.toUpperCase()"></textarea></div>
-                <button type="submit" class="btn-primary">Gravar Produto</button>
+                <button type="submit" class="btn-primary">Criar Produto</button>
             </form>
         </div>
 
@@ -621,14 +611,12 @@
             <section class="admin-panel ws-active" id="panel-workers">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Funcionários</div>
-                    <div class="admin-panel-sub">Gerir técnicos e colaboradores da equipa</div>
                 </div>
                 <div class="admin-ws-card">
                     <div class="admin-ws-card-hdr">
                         <div class="admin-ws-card-icon" style="background:#eff6ff"><span data-ico="plus" data-size="15" data-stroke="2.4" data-color="#2563eb"></span></div>
                         <div>
                             <div class="admin-ws-card-title">Adicionar funcionário</div>
-                            <div class="admin-ws-card-desc">Cria um novo registo na equipa</div>
                         </div>
                     </div>
                     <form id="form-worker" class="pro-form-inline" autocomplete="off">
@@ -650,14 +638,12 @@
             <section class="admin-panel" id="panel-tools">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Ferramentas</div>
-                    <div class="admin-panel-sub">Registar e gerir ferramentas da empresa</div>
                 </div>
                 <div class="admin-ws-card">
                     <div class="admin-ws-card-hdr">
                         <div class="admin-ws-card-icon" style="background:#fff7ed"><span data-ico="wrench" data-size="15" data-stroke="2" data-color="#d97706"></span></div>
                         <div>
                             <div class="admin-ws-card-title">Registar ferramenta</div>
-                            <div class="admin-ws-card-desc">Adiciona uma nova ferramenta ao sistema</div>
                         </div>
                     </div>
                     <form id="form-tool-reg" class="pro-form-inline tool-reg-form" autocomplete="off" novalidate>
@@ -675,7 +661,6 @@
             <section class="admin-panel" id="panel-clientes">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Clientes</div>
-                    <div class="admin-panel-sub">Importar, exportar e gerir estabelecimentos</div>
                 </div>
                 <div class="clientes-import-area">
                     <p class="clientes-import-desc">Importa clientes a partir de um ficheiro Excel ou CSV.<br>
@@ -698,7 +683,6 @@
             <section class="admin-panel" id="panel-stockimport">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Importar Stock</div>
-                    <div class="admin-panel-sub">Atualizar quantidades a partir de um Excel de inventário</div>
                 </div>
                 <div class="si-intro">
                     <p class="clientes-import-desc">Compara o Excel com o stock pela <strong>Ref</strong> e substitui só a <strong>quantidade</strong>.
@@ -719,7 +703,6 @@
             <section class="admin-panel" id="panel-users">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Utilizadores</div>
-                    <div class="admin-panel-sub">Gerir contas, perfis e permissões de acesso</div>
                 </div>
                 <div class="settings-group-label" style="margin-top:0">CRIAR UTILIZADOR</div>
                 <div class="user-create-card">
@@ -757,7 +740,6 @@
             <section class="admin-panel" id="panel-settings">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Definições</div>
-                    <div class="admin-panel-sub">Configurar aparência, OCR e exportações</div>
                 </div>
 
                 <div class="settings-group-label">APARÊNCIA</div>
@@ -789,8 +771,8 @@
                 <div class="settings-group-label">IMAGENS DE PRODUTOS</div>
                 <div class="settings-item">
                     <div class="settings-item-info">
-                        <span class="settings-item-title">Google Image Search</span>
-                        <span class="settings-item-desc" id="gimg-api-status">Não configurada — configura o Bing para pesquisa automática</span>
+                        <span class="settings-item-title">Pesquisa de Imagens</span>
+                        <span class="settings-item-desc" id="gimg-api-status">Não configurada</span>
                     </div>
                     <button class="btn-settings-action" onclick="openGimgSettings()">
                         Configurar
@@ -798,7 +780,7 @@
                     </button>
                 </div>
 
-                <div class="settings-group-label">OCR — LEITURA POR FOTO</div>
+                <div class="settings-group-label">LEITURA DE DOCUMENTOS</div>
                 <div class="settings-item">
                     <div class="settings-item-info">
                         <span class="settings-item-title">Leitura por fotografia</span>
@@ -811,8 +793,8 @@
                 </div>
                 <div class="settings-item">
                     <div class="settings-item-info">
-                        <span class="settings-item-title">Token para script local</span>
-                        <span class="settings-item-desc">Copia para processar PDFs em batch no PC (expira em ~1h)</span>
+                        <span class="settings-item-title">Chave de sessão</span>
+                        <span class="settings-item-desc">Copia a sessão atual para ferramentas externas (válida ~1h)</span>
                     </div>
                     <button class="btn-settings-action" onclick="exportFirebaseToken()">Exportar</button>
                 </div>
@@ -820,8 +802,8 @@
                 <div class="settings-group-label">PERFIL</div>
                 <div class="settings-item">
                     <div class="settings-item-info">
-                        <span class="settings-item-title">Trocar de Perfil</span>
-                        <span class="settings-item-desc">Volta ao ecrã de seleção de acesso</span>
+                        <span class="settings-item-title">Mudar de utilizador</span>
+                        <span class="settings-item-desc">Termina a sessão atual e volta ao login</span>
                     </div>
                     <button class="btn-settings-action" onclick="switchRole()">Trocar</button>
                 </div>
@@ -842,7 +824,7 @@
                 <div class="settings-item">
                     <div class="settings-item-info">
                         <span class="settings-item-title">Cópia de segurança completa</span>
-                        <span class="settings-item-desc">Descarrega TUDO (stock, PATs, encomendas, ferramentas, relatórios…) num ficheiro JSON. Sem palavras-passe.</span>
+                        <span class="settings-item-desc">Guarda todos os dados da aplicação num ficheiro de segurança (sem palavras-passe).</span>
                         <span class="settings-item-desc" id="backup-status">—</span>
                     </div>
                     <button class="btn-settings-action" id="backup-btn" onclick="exportBackupJSON()">Descarregar</button>
@@ -899,15 +881,20 @@
             <section class="admin-panel" id="panel-relatorio">
                 <div class="admin-panel-header">
                     <div class="admin-panel-title">Relatórios</div>
-                    <div class="admin-panel-sub">Análise mensal de PATs, saídas e tendências</div>
                 </div>
                 <div class="rel-hero">
                     <div class="rel-hero-top">
                         <span class="rel-hero-label">Relatório operacional</span>
-                        <button class="rel-fechar-btn" id="rel-fechar-btn" onclick="relFecharMes()" aria-label="Fechar mês">
-                            <span data-ico="save" data-size="13" data-stroke="2.1"></span>
-                            Fechar mês
-                        </button>
+                        <div class="rel-hero-actions">
+                            <button type="button" class="rel-export-btn" id="rel-export-btn" onclick="exportRelatorioExcel()" aria-label="Exportar relatório para Excel" disabled>
+                                <span data-ico="download" data-size="13" data-stroke="2.2"></span>
+                                Exportar Excel
+                            </button>
+                            <button type="button" class="rel-fechar-btn" id="rel-fechar-btn" onclick="relFecharMes()" aria-label="Fechar mês">
+                                <span data-ico="save" data-size="13" data-stroke="2.1"></span>
+                                Fechar mês
+                            </button>
+                        </div>
                     </div>
                     <div class="rel-month-nav">
                         <button class="rel-month-arr" onclick="relMoveMonth(-1)" aria-label="Mês anterior">
@@ -924,20 +911,6 @@
                         <button class="relx-range-btn" data-range="30"  onclick="relSetRange('30')">30d</button>
                         <button class="relx-range-btn" data-range="14"  onclick="relSetRange('14')">14d</button>
                         <button class="relx-range-btn" data-range="7"   onclick="relSetRange('7')">7d</button>
-                    </div>
-                    <div class="rel-summary-strip" id="rel-summary-strip">
-                        <div class="rel-sum-item">
-                            <span class="rel-sum-val" id="rel-sum-pats">—</span>
-                            <span class="rel-sum-lbl">PATs</span>
-                        </div>
-                        <div class="rel-sum-item">
-                            <span class="rel-sum-val" id="rel-sum-dur">—</span>
-                            <span class="rel-sum-lbl">Avg dias</span>
-                        </div>
-                        <div class="rel-sum-item">
-                            <span class="rel-sum-val" id="rel-sum-saidas">—</span>
-                            <span class="rel-sum-lbl">Saídas</span>
-                        </div>
                     </div>
                 </div>
                 <div id="rel-content" class="rel-content">
@@ -1134,11 +1107,10 @@
             <h3 id="worker-modal-title">Entregar a quem?</h3>
             <p class="modal-desc" id="worker-modal-tool-name"></p>
             <div id="worker-select-list" class="worker-select-list"></div>
-            <button onclick="modalClose('worker-modal')" class="btn-cancel">CANCELAR</button>
+            <button onclick="modalClose('worker-modal')" class="btn-cancel">Cancelar</button>
         </div>
     </div>
 
-    <!-- Modal: Confirmar apagar produto -->
     <!-- Modal: Detalhe do produto (mobile tap) -->
     <div id="product-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content pdm-content">
@@ -1178,8 +1150,6 @@
             </div>
         </div>
     </div>
-
-    <!-- delete-modal unificado no confirm-modal abaixo -->
 
     <!-- Modal: Editar produto -->
     <div id="edit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
@@ -1313,7 +1283,6 @@
         </div>
     </div>
 
-    <!-- Modal: Picker de ícone de ferramenta -->
     <!-- Modal: Editar ferramenta (ponto 11) -->
     <div id="edit-tool-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-tool-title">
         <div class="modal-content">
@@ -1516,7 +1485,7 @@
         <div class="modal-content">
             <div class="modal-icon"><span data-ico="user" data-size="18" data-stroke="2"></span></div>
             <h3 id="switch-role-title">Terminar Sessão</h3>
-            <p class="modal-desc">Voltar ao ecrã de seleção de perfil?</p>
+            <p class="modal-desc">Queres terminar a sessão atual e voltar ao login?</p>
             <button onclick="switchRole()" class="btn-primary">Mudar de Utilizador</button>
             <button onclick="modalClose('switch-role-modal')" class="btn-cancel">Cancelar</button>
         </div>
@@ -1554,6 +1523,9 @@
                     window._firebaseUser = firebase.auth().currentUser;
                     window._firebaseReady = true;
                     window._firebaseTokenResolve(token);
+                    if (typeof startNotasListener === 'function' && typeof currentRole !== 'undefined' && currentRole) {
+                        startNotasListener();
+                    }
                     // Activar botão de login agora que Firebase está pronto
                     const btn = document.getElementById('ls-submit-btn');
                     const fbSpinner = document.getElementById('ls-firebase-spinner');
@@ -1628,7 +1600,6 @@
     <!-- ═══════════════════════════════════════════════════════════
          MODAL: Definições OCR — Leitura por fotografia
     ═══════════════════════════════════════════════════════════════ -->
-    <!-- Bing Image Search Settings Modal -->
     <div id="gimg-settings-modal" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="modal-content ocr-settings-content">
             <div class="ocr-settings-header">
@@ -1645,9 +1616,9 @@
 
                 <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:0.78rem;color:var(--text-muted);line-height:1.7;">
                     <strong style="color:var(--text-main);">Como obter a chave (2 minutos):</strong><br>
-                    1. Vai a <a href="https://serpapi.com/users/sign_up" target="_blank" style="color:var(--primary);">serpapi.com/users/sign_up</a><br>
+                    1. Vai a <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noopener noreferrer" style="color:var(--primary);">serpapi.com/users/sign_up</a><br>
                     2. Regista-te com o teu email (sem cartão de crédito)<br>
-                    3. Após confirmar o email, vai ao <a href="https://serpapi.com/dashboard" target="_blank" style="color:var(--primary);">Dashboard</a><br>
+                    3. Após confirmar o email, vai ao <a href="https://serpapi.com/dashboard" target="_blank" rel="noopener noreferrer" style="color:var(--primary);">Dashboard</a><br>
                     4. Copia a <strong>API Key</strong> que aparece no topo da página
                 </div>
 
@@ -1892,7 +1863,6 @@
         </div>
     </div>
 
-    <!-- Modal: Editar Cliente -->    <!-- Modal: Editar Cliente -->
     <!-- Modal: Editar Cliente -->
     <div id="modal-edit-cliente" class="modal-overlay" role="dialog" aria-modal="true">
         <div class="ec-modal">
@@ -1947,23 +1917,23 @@
     <!-- Chart.js, Leaflet + MarkerCluster são carregados sob demanda por loadChart() e loadLeaflet() em utils.js -->
     <!-- Módulos extraídos — Fase 1+2+3+4 da modularização -->
     <!-- ORDEM OBRIGATÓRIA: icons → utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
-    <script defer src="icons.js?v=6.91"></script>
-    <script defer src="utils.js?v=6.91"></script>
-    <script defer src="auth.js?v=6.91"></script>
-    <script defer src="reports.js?v=6.91"></script>
-    <script defer src="stock.js?v=6.91"></script>
-    <script defer src="stockimport.js?v=6.91"></script>
-    <script defer src="backup.js?v=6.91"></script>
-    <script defer src="tools.js?v=6.91"></script>
-    <script defer src="settings.js?v=6.91"></script>
-    <script defer src="clientes.js?v=6.91"></script>
-    <script defer src="pat-map.js?v=6.91"></script>
-    <script defer src="pats.js?v=6.91"></script>
-    <script defer src="guias.js?v=6.91"></script>
-    <script defer src="encomendas.js?v=6.91"></script>
-    <script defer src="inventory.js?v=6.91"></script>
-    <script defer src="notas.js?v=6.91"></script>
-    <script defer src="dashboard.js?v=6.91"></script>
-    <script defer src="app.js?v=6.91"></script>
+    <script defer src="icons.js?v=6.96"></script>
+    <script defer src="utils.js?v=6.96"></script>
+    <script defer src="auth.js?v=6.96"></script>
+    <script defer src="reports.js?v=6.96"></script>
+    <script defer src="stock.js?v=6.96"></script>
+    <script defer src="stockimport.js?v=6.96"></script>
+    <script defer src="backup.js?v=6.96"></script>
+    <script defer src="tools.js?v=6.96"></script>
+    <script defer src="settings.js?v=6.96"></script>
+    <script defer src="clientes.js?v=6.96"></script>
+    <script defer src="pat-map.js?v=6.96"></script>
+    <script defer src="pats.js?v=6.96"></script>
+    <script defer src="guias.js?v=6.96"></script>
+    <script defer src="encomendas.js?v=6.96"></script>
+    <script defer src="inventory.js?v=6.96"></script>
+    <script defer src="notas.js?v=6.96"></script>
+    <script defer src="dashboard.js?v=6.96"></script>
+    <script defer src="app.js?v=6.96"></script>
 </body>
 </html>

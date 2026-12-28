@@ -1,43 +1,47 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// reports.js — Hiperfrio v6.61
-// Relatório mensal, snapshots, movimentos de stock, Chart.js.
-// Carrega DEPOIS de auth.js e ANTES de stock.js, tools.js, pats.js.
+// reports.js — Gestão Armazém v6.96
+// Relatórios operacionais: snapshots mensais versionados (/relatorios),
+// janelas móveis (7d/14d/30d) com comparação justa, movimentos (/movimentos),
+// Donut sem dupla contagem, decomposição por origem, Rutura & Reposição,
+// Atividade por Técnico, observações automáticas e exportação Excel (.xlsx).
 //
 // Dependências:
-//   utils.js  → BASE_URL, _calcDias, escapeHtml, $id, $el, loadXlsx, showToast
-//   auth.js   → apiFetch, authUrl
-//   app.js    → _patCache (lido em runtime, não no arranque)
+//   icons.js  → ico
+//   utils.js  → BASE_URL, _calcDias, escapeHtml, $id, $el, loadChart, loadXlsx, showToast
+//   auth.js   → authUrl, requireManagerAccess
+//   app.js    → cache, fetchCollection, apiFetch, queueAdd
+//   pats.js   → _patCache, _fetchPats
 // ─────────────────────────────────────────────────────────────────────────────
-
-// RELATÓRIO MENSAL
-// Firebase: /relatorios/{YYYY-MM} — snapshot mensal guardado automaticamente
-//           /movimentos/{id}      — log de movimentos de stock
 
 const REL_URL = `${BASE_URL}/relatorios`;
 const MOV_URL = `${BASE_URL}/movimentos`;
 
-let _relMesOffset = 0; // 0 = mês actual, -1 = anterior, etc.
-let _relDonutChart = null; // instância Chart.js — destruída antes de recriar
+const _REL_PAT_URGENTE_DIAS = 20;
+const _REL_R3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
+
+let _relMesOffset  = 0;        // 0 = mês actual, -1 = anterior, etc.
+let _relRange      = 'mes';    // 'mes' | '30' | '14' | '7'
+let _relDonutChart = null;     // instância Chart.js — destruída antes de recriar
+let _relSeq        = 0;        // protege contra cliques rápidos / race conditions
+let _relLastSnap   = null;     // último snapshot renderizado (usado na exportação Excel)
+const _relSnapCache = new Map(); // cache em memória de snapshots mensais lidos
 
 // ── Limpeza automática de movimentos antigos ──────────────────────────────
 // Corre em background no arranque. Apaga movimentos com >90 dias.
-// NOTA Firebase: requer índice em /movimentos por campo "ts".
-// Adicionar em Firebase Console → Realtime Database → Regras:
-//   "movimentos": { ".indexOn": ["ts", "mes"] }
+// Requer índice em /movimentos: ".indexOn": ["ts", "mes"]
 const _PRUNE_MOV_KEY     = 'hiperfrio-prune-mov-ts';
-const _PRUNE_MOV_FREQ_MS = 7 * 24 * 60 * 60 * 1000;  // só limpa 1x por semana
-const _PRUNE_MOV_TTL_MS  = 90 * 24 * 60 * 60 * 1000; // apaga movimentos >90 dias
+const _PRUNE_MOV_FREQ_MS = 7 * 24 * 60 * 60 * 1000;  // 1x por semana
+const _PRUNE_MOV_TTL_MS  = 90 * 24 * 60 * 60 * 1000; // >90 dias
 
 async function _pruneMovimentos() {
     if (!navigator.onLine) return;
-    const lastRun = parseInt(localStorage.getItem(_PRUNE_MOV_KEY) || '0');
+    const lastRun = parseInt(localStorage.getItem(_PRUNE_MOV_KEY) || '0', 10);
     if (Date.now() - lastRun < _PRUNE_MOV_FREQ_MS) return;
 
     try {
-        // Filtrar directamente por timestamp no Firebase em vez de descarregar tudo
         const cutoff = Date.now() - _PRUNE_MOV_TTL_MS;
         const url  = await authUrl(`${MOV_URL}.json?orderBy="ts"&endAt=${cutoff}`);
-        const res  = await fetch(url);
+        const res  = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) return;
         const data = await res.json();
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -61,7 +65,7 @@ async function _pruneMovimentos() {
         }
 
         localStorage.setItem(_PRUNE_MOV_KEY, Date.now().toString());
-    } catch(e) {
+    } catch (e) {
         console.warn('[pruneMovimentos] erro:', e?.message);
     }
 }
@@ -69,504 +73,538 @@ async function _pruneMovimentos() {
 // ── Utilitários de data ────────────────────────────────────────────────────
 function _mesKey(offset = 0) {
     const d = new Date();
-    d.setDate(1); // evita rollover: 31 Jan + 1 mês = 3 Mar sem este fix
+    d.setDate(1); // evita rollover em dias 29–31
     d.setMonth(d.getMonth() + offset);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
+
+function _isMesKey(key) {
+    return typeof key === 'string' && /^\d{4}-\d{2}$/.test(key);
+}
+
+function _relDaysInMonth(key) {
+    if (!_isMesKey(key)) return 30;
+    const [y, m] = key.split('-').map(Number);
+    return new Date(y, m, 0).getDate() || 30;
+}
+
 function _mesLabel(key) {
+    if (!_isMesKey(key)) {
+        const m = String(key || '').match(/^(\d+)d$/);
+        if (m) return `Últimos ${m[1]} dias`;
+        return String(key || '—');
+    }
     const [y, m] = key.split('-');
     const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho',
                    'Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    return `${nomes[parseInt(m)-1]} ${y}`;
+    return `${nomes[parseInt(m, 10) - 1] || m} ${y}`;
 }
+
 function _mesRange(key) {
     const [y, m] = key.split('-').map(Number);
-    // Local time — consistente com _calcDias (que usa Date.getFullYear/Month/Date)
-    // e com a expectativa do utilizador que um evento criado "no dia 1" pertence ao
-    // mês em que o calendário dele diz que é. Usar UTC criava um bug nas fronteiras
-    // do mês em Portugal (eventos entre 00h-01h WEST caíam no mês anterior).
     const ini = new Date(y, m - 1, 1, 0, 0, 0, 0).getTime();
     const fim = new Date(y, m,     1, 0, 0, 0, 0).getTime() - 1;
     return { ini, fim };
 }
 
-// ── Registar movimento de stock ───────────────────────────────────────────
-// tipo: 'saida_pat' | 'saida_manual' | 'saida_guia' | 'remocao' | 'estorno_guia'
-//   saida_*      — saída normal, soma ao total e ao ranking da ref.
-//   remocao      — produto apagado; conta como saída.
-//   estorno_*    — reversão de saída (ex: undo de recolha em guia). SUBTRAI
-//                  ao total e ao ranking. Usa-se quando o movimento original
-//                  foi gravado mas a operação foi revertida.
-// Helper: parse de ev.data (string ISO) tratando date-only como local.
-// "2026-04-15" em new Date() vira UTC midnight; em Portugal WEST (UTC+1) isto
-// cai às 01:00 local do dia 15. Para consistência com ranges locais, tratamos
-// date-only como local midnight.
+// Parse de ev.data (string ISO) tratando date-only YYYY-MM-DD como meia-noite local
 function _relParseEvTs(s) {
     if (!s) return 0;
-    // Se for estritamente YYYY-MM-DD (10 chars, 2 hífens), interpretar como local
     if (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)) {
         const [y, m, d] = s.split('-').map(Number);
         return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
     }
-    // Datetime completo (com T ou espaço) — delegar ao Date parser
     return new Date(s).getTime();
 }
+
+// ── Registar movimento de stock ───────────────────────────────────────────
+// tipo: 'saida_pat' | 'saida_manual' | 'saida_guia' | 'saida_inventario' | 'remocao' | 'estorno_guia'
 async function registarMovimento(tipo, itemId, codigo, nome, quantidade) {
-    // Exigir só o codigo — itemId pode ser temporário (_tmp_) em modo offline
-    // para produtos criados antes de sincronizar. O relatório agrega por codigo.
     if (!codigo) return;
     const mov = {
         tipo,
-        itemId:    itemId || null,
-        codigo:    (codigo || '').toUpperCase(),
-        nome:      nome   || '',
-        quantidade: Math.abs(quantidade || 1),
-        ts:        Date.now(),
-        mes:       _mesKey(0),
+        itemId:     itemId || null,
+        codigo:     String(codigo).toUpperCase(),
+        nome:       nome || '',
+        quantidade: Math.abs(Number(quantidade) || 1),
+        ts:         Date.now(),
+        mes:        _mesKey(0),
     };
-    // Usar apiFetch com queue offline — garante que movimentos offline são sincronizados
     try {
         await apiFetch(`${MOV_URL}.json`, { method: 'POST', body: JSON.stringify(mov) });
-    } catch(e) {
-        // Se falhou e está offline, guardar na queue manual para tentar depois
+    } catch (_e) {
         if (!navigator.onLine) {
             queueAdd({ url: `${MOV_URL}.json`, method: 'POST', body: JSON.stringify(mov) });
         }
     }
 }
 
-// ── Snapshot mensal ────────────────────────────────────────────────────────
-async function _buildSnapshot(mesKey) {
-    const { ini, fim } = _mesRange(mesKey);
-    const mesCorrente = _mesKey(0);
-    const isMesCorrente = mesKey === mesCorrente;
-
-    // Para o mês corrente: forçar fetch fresco (dados ainda podem mudar)
-    // Para meses passados: usar cache — PATs apagadas não estão mais no Firebase,
-    // por isso fetch fresco OMITE-as. O snapshot deve ter sido gerado antes da deleção.
-    let pats, ferrData;
-    if (isMesCorrente) {
-        const [patData, ferrDataRaw] = await Promise.all([
-            _fetchPats(true),
-            fetchCollection('ferramentas', true),
-        ]);
-        pats     = Object.values(patData    || {});
-        ferrData = ferrDataRaw || {};
-    } else {
-        pats     = Object.values(_patCache.data    || {});
-        ferrData = cache.ferramentas.data || {};
-    }
-
-    // Fetch movimentos do mês (ponto 8: query com índice firebase)
-    let movData = {};
+// ── Fetch helpers ─────────────────────────────────────────────────────────
+async function _relFetchMovsByMes(mesKey) {
     try {
         const movUrl = await authUrl(`${MOV_URL}.json?orderBy="mes"&equalTo="${mesKey}"`);
-        const movRes = await fetch(movUrl);
-        movData = movRes.ok ? (await movRes.json() || {}) : {};
-        // Firebase retorna array se não há índice — converter para objeto
-        if (Array.isArray(movData)) movData = {};
-    } catch(e) {}
+        const movRes = await _fetchWithTimeout(movUrl, {}, 15000);
+        const data   = movRes.ok ? (await movRes.json() || {}) : {};
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+        return Object.values(data);
+    } catch (_e) {
+        return [];
+    }
+}
 
-    // Fetch guias separadas no mês — para métrica "Guias técnicas" no KPI
-    let guiasCount = 0;
+async function _relFetchGuiasByRange(ini, fim) {
     try {
         const guiasUrl = await authUrl(
             `${BASE_URL}/guias.json?orderBy="separadoEm"&startAt=${ini}&endAt=${fim}`
         );
-        const guiasRes  = await fetch(guiasUrl);
+        const guiasRes  = await _fetchWithTimeout(guiasUrl, {}, 15000);
         const guiasData = guiasRes.ok ? (await guiasRes.json() || {}) : {};
         if (guiasData && typeof guiasData === 'object' && !Array.isArray(guiasData)) {
-            guiasCount = Object.keys(guiasData).length;
+            return Object.values(guiasData).filter(g => g && g.separadoEm >= ini && g.separadoEm <= fim);
         }
-    } catch(_e) { /* requer .indexOn: ["separadoEm"] em /guias */ }
+    } catch (_e) {
+        // fallback: usar cache de guias se disponível em memória
+    }
+    if (typeof _guiasCache !== 'undefined' && _guiasCache?.data) {
+        return Object.values(_guiasCache.data).filter(g => g && g.separadoEm >= ini && g.separadoEm <= fim);
+    }
+    return [];
+}
 
-    // Map código → unidade (para gás mostrar kg em vez de unidades).
-    // Movimentos não guardam unidade, mas stock sim. Fazemos lookup por código.
-    // Também conta quantos produtos têm stock = 0 (input para alerta).
+// ── Motor único de cálculo (partilhado entre mês e janelas móveis) ────────
+function _relComputeMetrics({ ini, fim, periodoKey, periodoLabel, diasPeriodo, pats, ferrData, movList, guiasList, stockData }) {
+    const endCap = Math.min(fim, Date.now());
+
+    // 1. Lookup de stock (unidades + artigos a zero)
     const unidadePorCodigo = {};
+    const stockByCodigo    = {};
     let stockZero = 0;
-    const stockByCodigo = {}; // para cross-check de consumo por ref
-    try {
-        const stockRaw = await fetchCollection('stock', false);
-        Object.values(stockRaw || {}).forEach(item => {
-            if (!item.codigo) return;
-            const codU = item.codigo.toUpperCase();
-            unidadePorCodigo[codU] = item.unidade || 'un';
-            stockByCodigo[codU] = item;
-            if ((item.quantidade || 0) === 0) stockZero++;
-        });
-    } catch(_e) {}
+    Object.values(stockData || {}).forEach(item => {
+        if (!item || !item.codigo) return;
+        const codU = String(item.codigo).trim().toUpperCase();
+        unidadePorCodigo[codU] = item.unidade || 'un';
+        stockByCodigo[codU]    = item;
+        if ((Number(item.quantidade) || 0) === 0) stockZero++;
+    });
 
-    // PATs criadas neste mês
-    const patsMes = pats.filter(p => p.criadoEm >= ini && p.criadoEm <= fim);
-
-    // PATs levantadas neste mês (ponto 6: incluir historico com saidaEm)
-    const patsLevantadas = pats.filter(p => {
+    // 2. PATs criadas no período + PATs levantadas no período
+    const patsMes = (pats || []).filter(p => p && p.criadoEm >= ini && p.criadoEm <= fim);
+    const patsLevantadas = (pats || []).filter(p => {
+        if (!p) return false;
         const levTs = p.levantadoEm || p.saidaEm;
         return levTs && levTs >= ini && levTs <= fim;
     });
 
-    // Duração média (criação → levantamento)
-    let duracaoMedia = null;
-    const comDuracao = patsLevantadas.filter(p => p.criadoEm && (p.levantadoEm || p.saidaEm));
-    if (comDuracao.length) {
-        const totalDias = comDuracao.reduce((acc, p) =>
-            acc + _calcDias(p.criadoEm, p.levantadoEm || p.saidaEm), 0);
-        duracaoMedia = Math.round(totalDias / comDuracao.length);
-    }
+    // 4 fatias mutuamente exclusivas sobre patsMes (soma exacta = totalPats)
+    let levPrazo = 0, levAtraso = 0, pendNormais = 0, pendUrgentes = 0;
+    const pendentesList = [];
+    patsMes.forEach(p => {
+        const closed = p.status === 'levantado' || p.status === 'historico' || !!(p.levantadoEm || p.saidaEm);
+        if (closed) {
+            const levTs = p.levantadoEm || p.saidaEm || endCap;
+            const dias  = _calcDias(p.criadoEm, levTs);
+            if (dias >= _REL_PAT_URGENTE_DIAS) levAtraso++; else levPrazo++;
+        } else {
+            pendentesList.push(p);
+            const dias = _calcDias(p.criadoEm, endCap);
+            if (dias >= _REL_PAT_URGENTE_DIAS) pendUrgentes++; else pendNormais++;
+        }
+    });
 
-    // Ponto 2: pendentes = PATs criadas NESTE mês que NÃO foram levantadas NESTE mês
-    // (não misturar com PATs de outros meses ainda em aberto)
-    const pendentes = patsMes.filter(p =>
-        p.status !== 'levantado' && p.status !== 'historico'
-    );
-    // Duração média dos pendentes do mês (só dias desde criação até hoje)
-    const totalN = comDuracao.length + pendentes.length;
-    const mediaGlobal = totalN > 0
-        ? Math.round((comDuracao.reduce((a,p) => a + _calcDias(p.criadoEm, p.levantadoEm || p.saidaEm), 0)
-            + pendentes.reduce((a,p) => a + _calcDias(p.criadoEm), 0)) / totalN)
+    // Duração média de levantamento (apenas fechadas) + idade média das pendentes
+    const comDuracao = patsLevantadas.filter(p => p.criadoEm && (p.levantadoEm || p.saidaEm));
+    const duracaoMedia = comDuracao.length
+        ? Math.round(comDuracao.reduce((a, p) => a + _calcDias(p.criadoEm, p.levantadoEm || p.saidaEm), 0) / comDuracao.length)
+        : null;
+    const idadeMediaPendentes = pendentesList.length
+        ? Math.round(pendentesList.reduce((a, p) => a + _calcDias(p.criadoEm, endCap), 0) / pendentesList.length)
         : null;
 
-    // Por funcionário
+    // 3. Técnicos: PATs levantadas + Guias separadas
     const porFunc = {};
     patsLevantadas.forEach(p => {
-        const f = p.funcionario || 'Sem funcionário';
+        const f = String(p.funcionario || 'Sem funcionário').trim().toUpperCase();
         porFunc[f] = (porFunc[f] || 0) + 1;
     });
 
-    // Ponto 7: total real de saídas (todos os movimentos, não só top 5)
-    const refCount = {};
+    const guiasCount = (guiasList || []).length;
+    const guiasPorTecnico = {};
+    (guiasList || []).forEach(g => {
+        const t = String(g.tecnico || 'Sem técnico').trim().toUpperCase();
+        guiasPorTecnico[t] = (guiasPorTecnico[t] || 0) + 1;
+    });
+
+    const tecMap = {};
+    Object.entries(porFunc).forEach(([nome, n]) => {
+        if (!tecMap[nome]) tecMap[nome] = { nome, pats: 0, guias: 0, total: 0 };
+        tecMap[nome].pats  += n;
+        tecMap[nome].total += n;
+    });
+    Object.entries(guiasPorTecnico).forEach(([nome, n]) => {
+        if (!tecMap[nome]) tecMap[nome] = { nome, pats: 0, guias: 0, total: 0 };
+        tecMap[nome].guias += n;
+        tecMap[nome].total += n;
+    });
+    const topTecnicos = Object.values(tecMap)
+        .sort((a, b) => b.total - a.total || b.pats - a.pats || a.nome.localeCompare(b.nome, 'pt'))
+        .slice(0, 8);
+
+    // 4. Movimentos / Saídas (com decomposição real por origem + estornos)
+    const saidasPorTipo = { saida_pat: 0, saida_guia: 0, saida_manual: 0, saida_inventario: 0, remocao: 0 };
+    const buckets = { todas: {}, pat: {}, guia: {}, manual: {}, inventario: {} };
     let totalSaidasReal = 0;
-    // Decomposição por tipo + agregação SÓ para guias (base para planear encomendas)
-    const saidasPorTipo = { saida_pat: 0, saida_manual: 0, saida_guia: 0, remocao: 0 };
-    const refCountGuias = {};
-    // Estornos (reversões explícitas) descontam no ranking e no total.
-    // Se um movimento tem `estorno_*`, subtraímos a quantidade da ref correspondente
-    // e também do tipo original (ex: estorno_guia subtrai em saidasPorTipo.saida_guia).
-    // Tipos suportados: estorno_guia (reversão de recolha em guias técnicas).
-    Object.values(movData).forEach(m => {
-        if (!m.codigo) return;
-        const qtd = m.quantidade || 1;
-        const codU = m.codigo.toUpperCase();
-        const unidade = unidadePorCodigo[codU] || 'un';
-        const isEstorno = typeof m.tipo === 'string' && m.tipo.startsWith('estorno_');
-        const sign = isEstorno ? -1 : 1;
-        // Mapear estorno_X → saida_X para subtrair no bucket correspondente
+
+    const _addRef = (map, codU, codigo, nome, delta, unidade) => {
+        if (!map[codU]) map[codU] = { codigo, nome: nome || '', qty: 0, unidade };
+        map[codU].qty = _REL_R3(map[codU].qty + delta);
+        if (!map[codU].nome && nome) map[codU].nome = nome;
+    };
+
+    (movList || []).forEach(m => {
+        if (!m || !m.codigo) return;
+        const qtd        = Number(m.quantidade) || 1;
+        const codU       = String(m.codigo).trim().toUpperCase();
+        const unidade    = unidadePorCodigo[codU] || 'un';
+        const isEstorno  = typeof m.tipo === 'string' && m.tipo.startsWith('estorno_');
+        const delta      = isEstorno ? -qtd : qtd;
         const tipoBucket = isEstorno ? m.tipo.replace(/^estorno_/, 'saida_') : m.tipo;
 
-        totalSaidasReal += qtd * sign;
-        if (saidasPorTipo[tipoBucket] !== undefined) saidasPorTipo[tipoBucket] += qtd * sign;
-
-        if (!refCount[codU]) refCount[codU] = { codigo: m.codigo, nome: m.nome, qty: 0, unidade };
-        refCount[codU].qty += qtd * sign;
-
-        // Materiais saídos VIA GUIAS — ranking separado para planeamento.
-        // Estorno de guia subtrai. Tipo saida_guia adiciona.
-        if (m.tipo === 'saida_guia' || m.tipo === 'estorno_guia') {
-            if (!refCountGuias[codU]) refCountGuias[codU] = { codigo: m.codigo, nome: m.nome, qty: 0, unidade };
-            refCountGuias[codU].qty += qtd * sign;
+        totalSaidasReal = _REL_R3(totalSaidasReal + delta);
+        if (saidasPorTipo[tipoBucket] !== undefined) {
+            saidasPorTipo[tipoBucket] = _REL_R3(saidasPorTipo[tipoBucket] + delta);
         }
+
+        _addRef(buckets.todas, codU, m.codigo, m.nome, delta, unidade);
+        if (tipoBucket === 'saida_pat')                                      _addRef(buckets.pat,        codU, m.codigo, m.nome, delta, unidade);
+        else if (tipoBucket === 'saida_guia')                                _addRef(buckets.guia,       codU, m.codigo, m.nome, delta, unidade);
+        else if (tipoBucket === 'saida_manual' || tipoBucket === 'remocao')  _addRef(buckets.manual,     codU, m.codigo, m.nome, delta, unidade);
+        else if (tipoBucket === 'saida_inventario')                          _addRef(buckets.inventario, codU, m.codigo, m.nome, delta, unidade);
     });
-    // Guard numérico: buckets não podem ficar negativos se a ordem de estornos
-    // foi lida antes das saídas originais (raro mas possível com clock skew).
+
     Object.keys(saidasPorTipo).forEach(k => { if (saidasPorTipo[k] < 0) saidasPorTipo[k] = 0; });
-    // Filtrar refs com qty <= 0 (totalmente estornadas) — não aparecem em rankings
-    const top5 = Object.values(refCount)
-        .filter(r => r.qty > 0)
-        .sort((a, b) => b.qty - a.qty)
-        .slice(0, 5);
-    const topGuias = Object.values(refCountGuias)
-        .filter(r => r.qty > 0)
-        .sort((a, b) => b.qty - a.qty)
-        .slice(0, 5);
-    // Total não pode ficar negativo (teórico, mas guard)
     if (totalSaidasReal < 0) totalSaidasReal = 0;
 
-    // Top refs do período que estão a zero no stock actualmente — alerta crítico
-    const topEsgotados = Object.values(refCount)
+    const _topOf = map => Object.values(map).filter(r => r.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, 5);
+    const topPorTipo = {
+        todas:      _topOf(buckets.todas),
+        pat:        _topOf(buckets.pat),
+        guia:       _topOf(buckets.guia),
+        manual:     _topOf(buckets.manual),
+        inventario: _topOf(buckets.inventario),
+    };
+    const top5     = topPorTipo.todas;
+    const topGuias = topPorTipo.guia;
+
+    // Artigos mais consumidos no período actualmente com stock = 0
+    const topEsgotados = Object.values(buckets.todas)
         .filter(r => {
-            const item = stockByCodigo[r.codigo.toUpperCase()];
-            return item && (item.quantidade || 0) === 0;
+            if (r.qty <= 0) return false;
+            const item = stockByCodigo[String(r.codigo).trim().toUpperCase()];
+            return item && (Number(item.quantidade) || 0) === 0;
         })
         .sort((a, b) => b.qty - a.qty)
-        .slice(0, 3);
+        .slice(0, 5);
 
-    // Ferramentas mais requisitadas
+    // 5. Ferramentas: requisições e dias fora (limitado a endCap para não contar dias futuros)
     const ferrCount = {};
-    Object.values(ferrData).forEach(t => {
-        const hist = t.historico ? Object.values(t.historico) : [];
+    const ferrDias  = [];
+    Object.values(ferrData || {}).forEach(t => {
+        if (!t || !t.nome) return;
+        const label = typeof _toolDisplayLabel === 'function' ? _toolDisplayLabel(t) : t.nome;
+        const hist  = t.historico
+            ? Object.values(t.historico).sort((a, b) => _relParseEvTs(a.data) - _relParseEvTs(b.data))
+            : [];
+
+        let diasFora  = 0;
+        let lastAtrib = null;
         hist.forEach(ev => {
-            if (ev.acao !== 'atribuida') return;
             const evTs = _relParseEvTs(ev.data);
-            if (evTs < ini || evTs > fim) return;
-            const nome = typeof _toolDisplayLabel === 'function' ? _toolDisplayLabel(t) : (t.nome || '?');
-            ferrCount[nome] = (ferrCount[nome] || 0) + 1;
+            if (!evTs) return;
+            if (ev.acao === 'atribuida') {
+                if (evTs >= ini && evTs <= endCap) {
+                    ferrCount[label] = (ferrCount[label] || 0) + 1;
+                }
+                if (evTs <= endCap) lastAtrib = Math.max(evTs, ini);
+            } else if (ev.acao === 'devolvida' && lastAtrib) {
+                const devTs = Math.min(evTs, endCap);
+                if (devTs > lastAtrib) diasFora += Math.max(1, Math.round((devTs - lastAtrib) / 86_400_000));
+                lastAtrib = null;
+            }
         });
+
+        if (lastAtrib && t.status === 'alocada' && endCap > lastAtrib) {
+            diasFora += Math.max(1, Math.round((endCap - lastAtrib) / 86_400_000));
+        }
+        diasFora = Math.min(diasFora, Math.max(1, diasPeriodo || 30));
+        if (diasFora > 0) ferrDias.push({ nome: label, dias: diasFora });
     });
+
     const topFerr = Object.entries(ferrCount)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 6)
         .map(([nome, count]) => ({ nome, count }));
+    const topFerrDias = ferrDias.sort((a, b) => b.dias - a.dias).slice(0, 5);
 
-    // Top clientes
+    // 6. Top clientes
     const clienteCount = {};
     patsMes.forEach(p => {
         const nome = (p.estabelecimento || 'Sem estabelecimento').trim();
-        if (!clienteCount[nome]) clienteCount[nome] = { nome, total: 0, comGuia: 0 };
+        if (!clienteCount[nome]) clienteCount[nome] = { nome, total: 0, levantadas: 0, pendentes: 0, comGuia: 0 };
         clienteCount[nome].total++;
+        const closed = p.status === 'levantado' || p.status === 'historico' || !!(p.levantadoEm || p.saidaEm);
+        if (closed) clienteCount[nome].levantadas++; else clienteCount[nome].pendentes++;
         if (p.separacao) clienteCount[nome].comGuia++;
     });
     const topClientes = Object.values(clienteCount)
-        .sort((a, b) => b.total - a.total)
+        .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt'))
         .slice(0, 5);
 
-    // Ferramentas com mais dias fora do armazém
-    const ferrDias = [];
-    Object.values(ferrData).forEach(t => {
-        if (!t.nome) return;
-        const hist = t.historico ? Object.values(t.historico)
-            .sort((a, b) => _relParseEvTs(a.data) - _relParseEvTs(b.data)) : [];
-
-        let diasFora = 0;
-        let lastAtrib = null;
-        hist.forEach(ev => {
-            const evTs = _relParseEvTs(ev.data);
-            if (ev.acao === 'atribuida') {
-                // M6 fix: ignorar atribuições cuja data é posterior ao fim do mês —
-                // senão o "status alocada actual" no fim do loop apanha eventos que
-                // só aconteceram após o fim do range e subestima/enviesa os dias.
-                if (evTs > fim) return;
-                lastAtrib = Math.max(evTs, ini);
-            } else if (ev.acao === 'devolvida' && lastAtrib) {
-                const devTs = Math.min(evTs, fim);
-                if (devTs > lastAtrib) diasFora += Math.round((devTs - lastAtrib) / 86400000);
-                lastAtrib = null;
-            }
-        });
-        // Só se a última atribuição efectiva (≤ fim) continua sem devolução
-        if (lastAtrib && t.status === 'alocada') {
-            const extra = Math.round((fim - lastAtrib) / 86400000);
-            if (extra > 0) diasFora += extra;
-        }
-        if (diasFora > 0) ferrDias.push({ nome: typeof _toolDisplayLabel === 'function' ? _toolDisplayLabel(t) : t.nome, dias: diasFora });
-    });
-    const topFerrDias = ferrDias.sort((a, b) => b.dias - a.dias).slice(0, 5);
-
-    // Ponto 4: comGuia = PATs levantadas COM guia (sem sobreposição no donut)
-    // donut será: levantadas_sem_guia | levantadas_com_guia | pendentes | historico
-    const levantadasComGuia    = patsLevantadas.filter(p => !!p.separacao).length;
-    const levantadasSemGuia    = patsLevantadas.length - levantadasComGuia;
-    const historicoMes         = patsMes.filter(p => p.status === 'historico').length;
+    // Campos legacy mantidos para retrocompatibilidade
+    const levantadasComGuia = patsLevantadas.filter(p => !!p.separacao).length;
+    const levantadasSemGuia = patsLevantadas.length - levantadasComGuia;
+    const historicoMes      = patsMes.filter(p => p.status === 'historico').length;
 
     return {
-        mes:               mesKey,
-        totalPats:         patsMes.length,
-        levantadas:        patsLevantadas.length,
+        mes:                 periodoKey,
+        periodoLabel,
+        diasPeriodo:         Math.max(1, diasPeriodo || 30),
+        totalPats:           patsMes.length,
+        levantadas:          patsLevantadas.length,
+        levPrazo,
+        levAtraso,
+        pendNormais,
+        pendUrgentes,
         levantadasComGuia,
         levantadasSemGuia,
-        comGuia:           levantadasComGuia,
-        pendentes:         pendentes.length,
-        historico:         historicoMes,
-        duracaoMedia:      mediaGlobal,
-        totalSaidas:       totalSaidasReal,
+        comGuia:             levantadasComGuia,
+        pendentes:           pendentesList.length,
+        historico:           historicoMes,
+        duracaoMedia,
+        idadeMediaPendentes,
+        totalSaidas:         totalSaidasReal,
+        saidasPorTipo,
         porFunc,
+        guiasPorTecnico,
+        topTecnicos,
+        guiasCount,
+        stockZero,
         top5,
         topGuias,
-        saidasPorTipo,
-        guiasCount,
-        stockZero,         // novo: nº produtos a 0 no stock
-        topEsgotados,      // novo: top refs do período que estão esgotadas agora
+        topPorTipo,
+        topEsgotados,
         topFerr,
         topClientes,
         topFerrDias,
-        ts:                Date.now(),
+        ts:                  Date.now(),
     };
 }
 
-// _calcDias unificada — ver definição global no topo do ficheiro
+// ── Snapshot mensal ────────────────────────────────────────────────────────
+async function _buildSnapshot(mesKey) {
+    const { ini, fim } = _mesRange(mesKey);
+    const isMesCorrente = mesKey === _mesKey(0);
 
-// ── Guardar snapshot (S5: com versioning) ────────────────────────────────
-// Estrutura do Firebase:
-//   /relatorios/{mesKey}/current    → 'v3' (ponteiro para versão activa)
-//   /relatorios/{mesKey}/v1         → snapshot antigo
-//   /relatorios/{mesKey}/v2         → snapshot intermédio
-//   /relatorios/{mesKey}/v3         → snapshot actual
-// Retenção: máximo de SNAPSHOT_VERSIONS_KEEP versões, mais antigas são apagadas.
-// Compat: leitura antiga tolera formato legacy (sem 'current'), ver _lerSnapshot.
+    const [patsRaw, ferrData, stockData, movList, guiasList] = await Promise.all([
+        isMesCorrente ? _fetchPats(true) : Promise.resolve(_patCache.data || {}),
+        isMesCorrente ? fetchCollection('ferramentas', true) : Promise.resolve(cache.ferramentas.data || {}),
+        fetchCollection('stock', false).catch(() => ({})),
+        _relFetchMovsByMes(mesKey),
+        _relFetchGuiasByRange(ini, fim),
+    ]);
+
+    return _relComputeMetrics({
+        ini,
+        fim,
+        periodoKey:   mesKey,
+        periodoLabel: _mesLabel(mesKey),
+        diasPeriodo:  _relDaysInMonth(mesKey),
+        pats:         Object.values(patsRaw || {}),
+        ferrData:     ferrData || {},
+        movList,
+        guiasList,
+        stockData:    stockData || {},
+    });
+}
+
+// Normaliza snapshots antigos (anteriores à v6.92) sem partir o layout
+function _relNormalizeSnap(snap, fallbackKey) {
+    if (!snap) return null;
+    const key = snap.mes || fallbackKey || _mesKey(_relMesOffset);
+    const s = { ...snap };
+    s.mes          = key;
+    s.periodoLabel = snap.periodoLabel || _mesLabel(key);
+    s.diasPeriodo  = snap.diasPeriodo  || (_isMesKey(key) ? _relDaysInMonth(key) : (parseInt(key, 10) || 30));
+
+    // Donut compatível com snapshots antigos (sem dupla contagem de historico)
+    if (s.levPrazo == null) {
+        const total = Number(s.totalPats) || 0;
+        const pend  = Math.min(Number(s.pendentes) || 0, total);
+        const lev   = Math.max(0, total - pend);
+        s.levPrazo     = lev;
+        s.levAtraso    = 0;
+        s.pendNormais  = pend;
+        s.pendUrgentes = 0;
+    }
+
+    if (!s.topPorTipo) {
+        s.topPorTipo = {
+            todas:      s.top5     || [],
+            pat:        [],
+            guia:       s.topGuias || [],
+            manual:     [],
+            inventario: [],
+        };
+    }
+
+    if (!s.topTecnicos) {
+        const m = {};
+        Object.entries(s.porFunc || {}).forEach(([nome, n]) => {
+            const k = String(nome).trim().toUpperCase();
+            if (!m[k]) m[k] = { nome: k, pats: 0, guias: 0, total: 0 };
+            m[k].pats += n; m[k].total += n;
+        });
+        Object.entries(s.guiasPorTecnico || {}).forEach(([nome, n]) => {
+            const k = String(nome).trim().toUpperCase();
+            if (!m[k]) m[k] = { nome: k, pats: 0, guias: 0, total: 0 };
+            m[k].guias += n; m[k].total += n;
+        });
+        s.topTecnicos = Object.values(m).sort((a, b) => b.total - a.total).slice(0, 8);
+    }
+
+    if (!Array.isArray(s.topEsgotados)) s.topEsgotados = [];
+    return s;
+}
+
+// ── Guardar snapshot (versioning até 5 versões) ───────────────────────────
 const SNAPSHOT_VERSIONS_KEEP = 5;
 
 async function _guardarSnapshot(mesKey) {
     try {
         const snap = await _buildSnapshot(mesKey);
-
-        // Ler estrutura actual para descobrir próxima versão
-        const url = await authUrl(`${REL_URL}/${mesKey}.json`);
+        const url  = await authUrl(`${REL_URL}/${mesKey}.json`);
         let nextN = 1;
-        let existingVersions = []; // lista ordenada de 'v1','v2',...
+        let existingVersions = [];
+        let dataOld = null;
+
         try {
-            const res  = await fetch(url);
-            const data = res.ok ? await res.json() : null;
-            if (data && typeof data === 'object') {
-                // Se tem 'current' já é formato novo
-                if (data.current) {
-                    existingVersions = Object.keys(data)
+            const res = await _fetchWithTimeout(url, {}, 15000);
+            dataOld   = res.ok ? await res.json() : null;
+            if (dataOld && typeof dataOld === 'object') {
+                if (dataOld.current) {
+                    existingVersions = Object.keys(dataOld)
                         .filter(k => /^v\d+$/.test(k))
-                        .sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
-                    const lastN = existingVersions.length > 0
-                        ? parseInt(existingVersions[existingVersions.length - 1].slice(1))
+                        .sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
+                    const lastN = existingVersions.length
+                        ? parseInt(existingVersions[existingVersions.length - 1].slice(1), 10)
                         : 0;
                     nextN = lastN + 1;
-                } else if (data.ts || data.mes) {
-                    // Formato legacy — migrar: a versão antiga vira v1, nova vira v2
+                } else if (dataOld.ts || dataOld.mes) {
                     existingVersions = ['v1'];
                     nextN = 2;
                 }
             }
-        } catch(_e) { /* sem histórico — começa em v1 */ }
+        } catch (e) { console.warn('[Relatório] leitura versão anterior:', e?.message); }
 
         const newVersion = `v${nextN}`;
-        const isMigracaoLegacy = (existingVersions.length === 1 && existingVersions[0] === 'v1' && nextN === 2);
+        const isMigracaoLegacy = existingVersions.length === 1 && existingVersions[0] === 'v1' && nextN === 2;
 
-        // Caminho da migração: fazer PUT completo para apagar campos legacy
-        // no root (totalPats, top5, etc. que estão "soltos" no formato antigo).
         if (isMigracaoLegacy) {
-            let dataOld = null;
-            try {
-                const resOld = await fetch(url);
-                dataOld = resOld.ok ? await resOld.json() : null;
-            } catch(_e) {}
-            const fullPayload = {
-                current: newVersion,
-                [newVersion]: snap,
-            };
-            if (dataOld && !dataOld.current && (dataOld.ts || dataOld.mes)) {
-                fullPayload.v1 = dataOld;
-            }
-            await apiFetch(`${REL_URL}/${mesKey}.json`, {
-                method: 'PUT',
-                body:   JSON.stringify(fullPayload),
-            });
+            const fullPayload = { current: newVersion, [newVersion]: snap };
+            if (dataOld && !dataOld.current && (dataOld.ts || dataOld.mes)) fullPayload.v1 = dataOld;
+            await apiFetch(`${REL_URL}/${mesKey}.json`, { method: 'PUT', body: JSON.stringify(fullPayload) });
         } else {
-            // Updates normais: PATCH preserva versões anteriores + adiciona nova
-            const payload = {
-                [newVersion]: snap,
-                current:      newVersion,
-            };
             await apiFetch(`${REL_URL}/${mesKey}.json`, {
                 method: 'PATCH',
-                body:   JSON.stringify(payload),
+                body:   JSON.stringify({ [newVersion]: snap, current: newVersion }),
             });
         }
 
-        // Retenção: apagar versões mais antigas se exceder limite
         const allVersions = [...existingVersions, newVersion];
         if (allVersions.length > SNAPSHOT_VERSIONS_KEEP) {
             const paraApagar = allVersions.slice(0, allVersions.length - SNAPSHOT_VERSIONS_KEEP);
-            for (const v of paraApagar) {
-                try {
-                    await apiFetch(`${REL_URL}/${mesKey}/${v}.json`, { method: 'DELETE' });
-                } catch(_e) { /* ignorar — não bloqueia */ }
-            }
+            await Promise.allSettled(paraApagar.map(v =>
+                apiFetch(`${REL_URL}/${mesKey}/${v}.json`, { method: 'DELETE' })
+                    .catch(e => console.warn('[Relatório] retenção versão:', v, e?.message))
+            ));
         }
 
-        console.warn(`[Relatório] snapshot guardado: ${mesKey}/${newVersion}`);
+        _relSnapCache.set(mesKey, snap);
         return snap;
-    } catch(e) {
+    } catch (e) {
         console.warn('[Relatório] falha ao guardar snapshot:', e?.message);
         return null;
     }
 }
 
-// Lê snapshot actual — tolera formato legacy e novo.
-async function _lerSnapshot(mesKey) {
+async function _lerSnapshot(mesKey, force = false) {
+    if (!force && _relSnapCache.has(mesKey)) return _relSnapCache.get(mesKey);
     try {
         const url = await authUrl(`${REL_URL}/${mesKey}.json`);
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) return null;
         const data = await res.json();
-        if (!data) return null;
-        // Formato novo: tem 'current' → devolve a versão apontada
-        if (data.current && data[data.current]) return data[data.current];
-        // Formato legacy: tem campos do snapshot directamente
-        if (data.ts || data.mes || data.totalPats != null) return data;
-        return null;
-    } catch(_e) {
+        let snap = null;
+        if (data && data.current && data[data.current]) snap = data[data.current];
+        else if (data && (data.ts || data.mes || data.totalPats != null)) snap = data;
+        _relSnapCache.set(mesKey, snap);
+        return snap;
+    } catch (_e) {
         return null;
     }
 }
 
 // ── Auto-fechar mês no dia 1 ──────────────────────────────────────────────
-// NOTA sobre race multi-dispositivo: dois dispositivos a arrancar simultaneamente
-// no dia 1 podem ler "sem snapshot", ambos gerar e fazer PUT — last-write-wins.
-// Normalmente benigno porque _buildSnapshot é determinístico (lê os mesmos dados
-// do Firebase), mas se um dispositivo tem _patCache desactualizado pode sobrescrever
-// com snapshot incompleto. O lock _autoFecharRunning é local, não distribuído.
-// Mitigação aceitável: o próximo arranque em qualquer dispositivo detecta o
-// snapshot já existe e não regenera. Para snapshots manuais usa relFecharMes.
 const _REL_LAST_CLOSE_KEY = 'hiperfrio-rel-last-close';
-let _autoFecharRunning = false; // lock para evitar race condition multi-utilizador
+let _autoFecharRunning = false;
+
 async function _autoFecharMesSeNecessario() {
     if (_autoFecharRunning) return;
     _autoFecharRunning = true;
     try {
-        const today = new Date();
+        const today       = new Date();
         const mesAnterior = _mesKey(-1);
         const lastClose   = localStorage.getItem(_REL_LAST_CLOSE_KEY);
         if (lastClose === mesAnterior) return;
 
-        const deveVerificar = today.getDate() === 1 || !lastClose;
-        if (!deveVerificar) return;
-
-        const existing = await _lerSnapshot(mesAnterior);
-        if (!existing) await _guardarSnapshot(mesAnterior);
-        localStorage.setItem(_REL_LAST_CLOSE_KEY, mesAnterior);
-    } catch(e) {
+        if (today.getDate() === 1 || !lastClose) {
+            const existing = await _lerSnapshot(mesAnterior, true);
+            if (!existing) await _guardarSnapshot(mesAnterior);
+            localStorage.setItem(_REL_LAST_CLOSE_KEY, mesAnterior);
+        }
+    } catch (e) {
         console.warn('[Relatório] auto-fechar falhou:', e?.message);
     } finally {
         _autoFecharRunning = false;
     }
 }
 
-// ── Guardar snapshot de um mês específico se ainda não existe / formato antigo ──
-// Usada pelo auto-cleanup para deduplicar rebuilds: chamada uma vez por mês afectado.
 async function _relSalvarSnapshotSePreciso(mesKey) {
-    const mesCorrente = _mesKey(0);
-    if (mesKey === mesCorrente) {
-        // Mês corrente: regenerar sempre (dados ainda podem mudar e a PAT ainda
-        // está na cache antes de ser apagada)
+    if (mesKey === _mesKey(0)) {
         await _guardarSnapshot(mesKey);
         return;
     }
-    // Meses anteriores: só regenerar se não existe ou está em formato antigo
     try {
-        const existing = await _lerSnapshot(mesKey);
+        const existing = await _lerSnapshot(mesKey, true);
         if (!existing || existing.totalSaidas === undefined) {
             await _guardarSnapshot(mesKey);
         }
-    } catch(e) {
-        // silencioso — não bloquear cleanup
-    }
+    } catch (_e) {}
 }
 
-// ── Guardar antes de apagar PATs expiradas ────────────────────────────────
-// Mantida para compatibilidade (pode ser chamada em contexto individual).
-// Para batch use _relSalvarSnapshotSePreciso diretamente.
 async function _relSalvarPatAntesDeApagar(pat) {
     if (!pat?.criadoEm) return;
-    // Determinar mês usando local time — consistente com _mesRange/_calcDias.
-    const refTs = pat.levantadoEm || pat.saidaEm || pat.criadoEm;
-    const d = new Date(refTs);
-    const mesKey = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const refTs  = pat.levantadoEm || pat.saidaEm || pat.criadoEm;
+    const d      = new Date(refTs);
+    const mesKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     await _relSalvarSnapshotSePreciso(mesKey);
 }
 
 // ── Fechar mês manualmente ────────────────────────────────────────────────
 async function relFecharMes() {
+    if (!requireManagerAccess()) return;
     const mesKey = _mesKey(_relMesOffset);
-    // Só permite fechar o mês actual ou regenerar meses sem snapshot
-    // Meses passados com snapshot existente não devem ser sobrescritos via botão
     if (_relMesOffset < 0) {
-        const existing = await _lerSnapshot(mesKey);
+        const existing = await _lerSnapshot(mesKey, true);
         if (existing) {
             showToast(`Relatório de ${_mesLabel(mesKey)} já existe. Navega para o mês actual para fechar.`, 'error');
             return;
@@ -575,137 +613,264 @@ async function relFecharMes() {
     const btn = $id('rel-fechar-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'A guardar...'; }
     const snap = await _guardarSnapshot(mesKey);
-    if (btn) { btn.disabled = false; btn.innerHTML = ico('save', { size: 14, strokeWidth: 2.2 }) + ' Fechar mês'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = ico('save', { size: 13, strokeWidth: 2.1 }) + ' Fechar mês'; }
     if (snap) { showToast(`Relatório de ${_mesLabel(mesKey)} guardado!`); renderRelatorio(); }
     else       { showToast('Erro ao guardar relatório', 'error'); }
 }
 
-// ── Navegação de mês ──────────────────────────────────────────────────────
+// ── Navegação de mês e período ────────────────────────────────────────────
 function relMoveMonth(delta) {
     _relMesOffset += delta;
-    if (_relMesOffset > 0)   _relMesOffset = 0;   // não ir para o futuro
-    if (_relMesOffset < -24) _relMesOffset = -24;  // máximo 2 anos para trás
+    if (_relMesOffset > 0)   _relMesOffset = 0;
+    if (_relMesOffset < -24) _relMesOffset = -24;
     renderRelatorio();
 }
 
+function relSetRange(range) {
+    _relRange = range;
+    document.querySelectorAll('.relx-range-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.range === range);
+    });
+    renderRelatorio();
+}
+
+// ── Fetch período / janelas móveis (com período anterior justo) ───────────
+async function _relBuildWindowPair(ndays) {
+    const now     = Date.now();
+    const curIni  = now - ndays * 86_400_000;
+    const prevIni = now - ndays * 2 * 86_400_000;
+    const prevFim = curIni - 1;
+
+    // Meses necessários para cobrir 2*ndays (até 3 meses no caso de 30d×2)
+    const months = new Set();
+    const cursor = new Date(prevIni);
+    cursor.setDate(1);
+    const limit = new Date(now);
+    limit.setDate(1);
+    while (cursor <= limit) {
+        months.add(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+        cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    const [patsRaw, ferrData, stockData, guiasAll, ...movLists] = await Promise.all([
+        _fetchPats(false).catch(() => ({})),
+        fetchCollection('ferramentas', false).catch(() => ({})),
+        fetchCollection('stock', false).catch(() => ({})),
+        _relFetchGuiasByRange(prevIni, now),
+        ...[...months].map(mk => _relFetchMovsByMes(mk)),
+    ]);
+
+    const pats     = Object.values(patsRaw || {});
+    const allMovs  = movLists.flat();
+    const curMovs  = allMovs.filter(m => m && m.ts >= curIni && m.ts <= now);
+    const prevMovs = allMovs.filter(m => m && m.ts >= prevIni && m.ts <= prevFim);
+    const curGuias  = guiasAll.filter(g => g.separadoEm >= curIni && g.separadoEm <= now);
+    const prevGuias = guiasAll.filter(g => g.separadoEm >= prevIni && g.separadoEm <= prevFim);
+
+    const cur = _relComputeMetrics({
+        ini: curIni, fim: now,
+        periodoKey: `${ndays}d`, periodoLabel: `Últimos ${ndays} dias`, diasPeriodo: ndays,
+        pats, ferrData, movList: curMovs, guiasList: curGuias, stockData,
+    });
+    const prev = _relComputeMetrics({
+        ini: prevIni, fim: prevFim,
+        periodoKey: `${ndays}d-prev`, periodoLabel: `${ndays} dias anteriores`, diasPeriodo: ndays,
+        pats, ferrData, movList: prevMovs, guiasList: prevGuias, stockData,
+    });
+    return { cur, prev };
+}
+
+// Lê os últimos N meses em PARALELO (com cache) e devolve séries + os 3 meses anteriores
+async function _relFetchHistoricoParalelo(n, currentLiveSnap) {
+    const keys = [];
+    for (let i = n - 1; i >= 0; i--) {
+        keys.push(_mesKey(_relMesOffset - i));
+    }
+    const todayKey = _mesKey(0);
+    const snaps = await Promise.all(keys.map(mk => {
+        if (mk === todayKey && currentLiveSnap && _relRange === 'mes' && _relMesOffset === 0) {
+            return Promise.resolve(currentLiveSnap);
+        }
+        return _lerSnapshot(mk);
+    }));
+
+    const sparkData = { pats: [], saidas: [], duracao: [], guias: [] };
+    snaps.forEach(s => {
+        sparkData.pats.push(s?.totalPats || 0);
+        const sai = s?.totalSaidas ?? (s?.top5 || []).reduce((a, b) => a + (b.qty || 0), 0);
+        sparkData.saidas.push(sai || 0);
+        sparkData.duracao.push(s?.duracaoMedia || 0);
+        sparkData.guias.push(s?.guiasCount || 0);
+    });
+
+    // Índices dos 3 meses imediatamente anteriores ao mês seleccionado (último elemento é o mês actual)
+    const len = snaps.length;
+    return {
+        sparkData,
+        snapAnt:  len >= 2 ? snaps[len - 2] : null,
+        snapAnt2: len >= 3 ? snaps[len - 3] : null,
+        snapAnt3: len >= 4 ? snaps[len - 4] : null,
+    };
+}
+
 // ── Renderizar relatório ──────────────────────────────────────────────────
-// ── Renderizar relatório ──────────────────────────────────────────────────
-// Layout: painel operacional denso com 4 linhas + mini-tabs em blocos densos.
-// Data actual: snapshot do mês (ou semana/janela móvel via filtro).
-// resetToCurrent: se true, repõe offset a 0 e range a 'mes' antes de renderizar.
 async function renderRelatorio(resetToCurrent = false) {
     if (resetToCurrent) {
         _relMesOffset = 0;
         _relRange     = 'mes';
-        // Actualizar UI dos botões de range imediatamente
         document.querySelectorAll('.relx-range-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.range === 'mes');
         });
     }
-    try { await loadChart(); } catch(_e) { console.warn('[Relatório] Chart.js não carregou:', _e?.message); }
+
+    const seq = ++_relSeq;
+    try { await loadChart(); } catch (_e) { console.warn('[Relatório] Chart.js não carregou:', _e?.message); }
+    if (seq !== _relSeq) return;
 
     const mesKey  = _mesKey(_relMesOffset);
     const lblEl   = $id('rel-month-label');
     const content = $id('rel-content');
-    const strip   = $id('rel-summary-strip');
-    if (lblEl) {
-        lblEl.textContent = _relRange === 'mes'
-            ? _mesLabel(mesKey)
-            : `últimos ${_relRange} dias`;
-    }
+
+    if (lblEl) lblEl.textContent = _relRange === 'mes' ? _mesLabel(mesKey) : `Últimos ${_relRange} dias`;
     if (!content) return;
 
-    // Botão fechar mês — só no mês actual e range 'mes'
+    // Botão fechar mês: apenas no mês corrente em vista mensal
     const btnFechar = $id('rel-fechar-btn');
     if (btnFechar) btnFechar.style.display = (_relMesOffset === 0 && _relRange === 'mes') ? 'inline-flex' : 'none';
 
-    // Setas de mês desactivadas em janela móvel
-    document.querySelectorAll('.rel-month-arr').forEach(a => {
-        a.style.opacity = _relRange === 'mes' ? '' : '0.35';
-        a.style.pointerEvents = _relRange === 'mes' ? '' : 'none';
+    const btnExport = $id('rel-export-btn');
+    if (btnExport) btnExport.disabled = true;
+
+    // Setas de mês desactivadas em janelas móveis
+    document.querySelectorAll('.rel-month-arr').forEach((a, idx) => {
+        const disabled = _relRange !== 'mes' || (idx === 1 && _relMesOffset >= 0);
+        a.style.opacity       = disabled ? '0.32' : '';
+        a.style.pointerEvents = disabled ? 'none' : '';
     });
 
     content.innerHTML = '<div class="relx-loading"><div class="relx-spinner"></div>A preparar dados…</div>';
-    if (strip) { ['rel-sum-pats','rel-sum-dur','rel-sum-saidas'].forEach(id => { const el = $id(id); if (el) el.textContent = '—'; }); }
 
-    // Snapshot do período actual
-    let snap = null;
-    try { snap = await _relFetchPeriod(mesKey, _relRange); } catch(_e) {}
-    if (!snap && _relMesOffset === 0) snap = await _buildSnapshot(mesKey);
+    let snap = null, snapAnt = null, snapAnt2 = null, snapAnt3 = null, sparkData = null;
 
-    if (!snap) {
-        if (!navigator.onLine) {
-            content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">${ico('wifi-off', { size: 28, strokeWidth: 1.8 })}</span><div>Sem ligação</div><small>Não foi possível carregar ${_mesLabel(mesKey)}. Volta quando estiveres online.</small></div>`;
+    if (_relRange === 'mes') {
+        // Mês corrente: calcula SEMPRE ao vivo para nunca ficar congelado após fecho/delete
+        if (_relMesOffset === 0) {
+            try { snap = await _buildSnapshot(mesKey); } catch (e) { console.warn('[Relatório] falha _buildSnapshot:', e?.message); }
         } else {
-            content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">○</span><div>Sem dados para ${_mesLabel(mesKey)}</div><small>O snapshot será gerado no dia 1 do mês seguinte.</small></div>`;
+            try { snap = await _lerSnapshot(mesKey); } catch (e) { console.warn('[Relatório] falha _lerSnapshot:', e?.message); }
         }
-        return;
+        if (seq !== _relSeq) return;
+
+        if (!snap) {
+            _relLastSnap = null;
+            _relDestroyCharts();
+            if (!navigator.onLine) {
+                content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">${ico('wifi-off', { size: 28, strokeWidth: 1.8 })}</span><div>Sem ligação</div><small>Não foi possível carregar ${_mesLabel(mesKey)}. Volta quando estiveres online.</small></div>`;
+            } else {
+                content.innerHTML = `<div class="relx-empty"><span class="relx-empty-icon">${ico('bar-chart', { size: 28, strokeWidth: 1.8 })}</span><div>Sem dados para ${_mesLabel(mesKey)}</div><small>O snapshot será gerado no dia 1 do mês seguinte.</small></div>`;
+            }
+            return;
+        }
+
+        snap = _relNormalizeSnap(snap, mesKey);
+        const hist = await _relFetchHistoricoParalelo(6, snap);
+        if (seq !== _relSeq) return;
+        sparkData = hist.sparkData;
+        snapAnt   = _relNormalizeSnap(hist.snapAnt,  _mesKey(_relMesOffset - 1));
+        snapAnt2  = _relNormalizeSnap(hist.snapAnt2, _mesKey(_relMesOffset - 2));
+        snapAnt3  = _relNormalizeSnap(hist.snapAnt3, _mesKey(_relMesOffset - 3));
+    } else {
+        const ndays = parseInt(_relRange, 10) || 30;
+        const pair  = await _relBuildWindowPair(ndays);
+        if (seq !== _relSeq) return;
+        snap    = _relNormalizeSnap(pair.cur,  `${ndays}d`);
+        snapAnt = _relNormalizeSnap(pair.prev, `${ndays}d-prev`);
+        const hist = await _relFetchHistoricoParalelo(6, null);
+        if (seq !== _relSeq) return;
+        sparkData = hist.sparkData;
     }
 
-    // Histórico de 6 meses para sparklines
-    const sparkData = await _relFetchHistorico(6, mesKey);
+    _relLastSnap = snap;
+    if (btnExport) btnExport.disabled = false;
 
-    // Snapshot mês anterior + dois meses antes (para detectar mudanças de padrão).
-    // Fetch em paralelo para não penalizar o load.
-    const [snapAnt, snapAnt2, snapAnt3] = await Promise.all([
-        _lerSnapshot(_mesKey(_relMesOffset - 1)).catch(() => null),
-        _lerSnapshot(_mesKey(_relMesOffset - 2)).catch(() => null),
-        _lerSnapshot(_mesKey(_relMesOffset - 3)).catch(() => null),
-    ]);
-
-    // Summary strip (topo fixo)
-    const hasTotal = snap.totalSaidas != null;
+    const hasTotal    = snap.totalSaidas != null;
     const totalSaidas = hasTotal ? snap.totalSaidas : (snap.top5 || []).reduce((a, b) => a + (b.qty || 0), 0);
-    _relAnimCount('rel-sum-pats',   snap.totalPats ?? 0);
-    _relAnimCount('rel-sum-saidas', totalSaidas, 800, hasTotal ? '' : '~');
-    const saidasEl = $id('rel-sum-saidas');
-    if (saidasEl) saidasEl.title = hasTotal ? '' : 'Valor aproximado — snapshot antigo';
-    const durEl = $id('rel-sum-dur');
-    if (durEl) durEl.textContent = snap.duracaoMedia != null ? snap.duracaoMedia + 'd' : '—';
 
-    // ── Builder HTML — um único template string para toda a grid ──────────
+    // Montar layout
     content.innerHTML = _relBuildLayout(snap, snapAnt, sparkData, totalSaidas, hasTotal, snapAnt2, snapAnt3);
 
-    // ── Hooks pós-render: event listeners para mini-tabs + animações ──────
-    _relAttachMiniTabs(snap);
-    _relDrawSparklines(sparkData, snap);
+    // Ligar interacções e animações
+    _relAttachMiniTabs();
+    _relDrawSparklines(sparkData);
     _relDrawDonut(snap);
     _relAnimateBars();
     _relAnimateKPIs();
 }
 
-// ── Layout builder — monta toda a grid numa string ────────────────────────
+// ── Layout builder ────────────────────────────────────────────────────────
 function _relBuildLayout(snap, snapAnt, sparkData, totalSaidas, hasTotal, snapAnt2, snapAnt3) {
-    const mesKey = snap.mes || _mesKey(_relMesOffset);
+    const isWindow = _relRange !== 'mes';
+    const vsLabel  = isWindow ? `${snap.diasPeriodo}d ant.` : 'mês ant.';
+    const antSaidas = snapAnt
+        ? (snapAnt.totalSaidas ?? (snapAnt.top5 || []).reduce((a, b) => a + (b.qty || 0), 0))
+        : null;
 
-    // KPIs
+    const durSub = snap.idadeMediaPendentes != null
+        ? `levantamento · pend. ~${snap.idadeMediaPendentes}d`
+        : 'dias · criação → levant.';
+
     const kpis = [
-        { id: 'pats',    label: 'PATs do período',      value: snap.totalPats || 0,   sub: `${snap.levantadas || 0} levant. · ${snap.pendentes || 0} pend.`, delta: _relDelta(snap.totalPats, snapAnt?.totalPats),       invert: false },
-        { id: 'saidas',  label: 'Saídas totais',        value: totalSaidas,            sub: 'unidades', suffix: hasTotal ? '' : '~',                                           delta: _relDelta(totalSaidas, snapAnt ? (snapAnt.totalSaidas ?? (snapAnt.top5||[]).reduce((a,b)=>a+(b.qty||0),0)) : null),  invert: false },
-        { id: 'duracao', label: 'Duração média',        value: snap.duracaoMedia || 0, sub: 'dias · criação → levant.',                                                          suffix: 'd',   delta: _relDelta(snap.duracaoMedia, snapAnt?.duracaoMedia),   invert: true  },
-        { id: 'guias',   label: 'Guias Técnicos',       value: snap.guiasCount || 0,   sub: 'separações',                                                                         delta: _relDelta(snap.guiasCount, snapAnt?.guiasCount),       invert: false },
+        {
+            id: 'pats', label: 'PATs do período',
+            value: snap.totalPats || 0, prefix: '', suffix: '',
+            sub: `${snap.levantadas || 0} levant. · ${snap.pendentes || 0} pend.`,
+            delta: _relDelta(snap.totalPats, snapAnt?.totalPats, '', false, vsLabel),
+        },
+        {
+            id: 'saidas', label: 'Saídas totais',
+            value: totalSaidas, prefix: hasTotal ? '' : '~', suffix: '',
+            sub: 'unidades movimentadas',
+            delta: _relDelta(totalSaidas, antSaidas, '', false, vsLabel),
+        },
+        {
+            id: 'duracao', label: 'Duração média',
+            value: snap.duracaoMedia, prefix: '', suffix: 'd',
+            sub: durSub,
+            delta: _relDelta(snap.duracaoMedia, snapAnt?.duracaoMedia, 'd', true, vsLabel),
+        },
+        {
+            id: 'guias', label: 'Guias Técnicos',
+            value: snap.guiasCount || 0, prefix: '', suffix: '',
+            sub: 'separações concluídas',
+            delta: _relDelta(snap.guiasCount, snapAnt?.guiasCount, '', false, vsLabel),
+        },
     ];
 
-    const kpisHtml = kpis.map((k, i) => `
-        <div class="relx-kpi" style="animation-delay:${i * 80}ms">
+    const kpisHtml = kpis.map((k, i) => {
+        const isNull = k.value == null;
+        const valHtml = isNull
+            ? '<span class="relx-kpi-num relx-kpi-dash">—</span>'
+            : `<span class="relx-kpi-num" data-target="${k.value}" data-prefix="${escapeHtml(k.prefix)}" data-suffix="${escapeHtml(k.suffix)}">${escapeHtml(k.prefix)}0${escapeHtml(k.suffix)}</span>`;
+        return `<div class="relx-kpi">
             <div class="relx-kpi-label">${k.label}</div>
-            <div class="relx-kpi-value">
-                <span class="relx-kpi-num" data-target="${k.value}" data-prefix="${k.suffix || ''}">0${k.suffix || ''}</span>
-            </div>
+            <div class="relx-kpi-value">${valHtml}</div>
             <div class="relx-kpi-sub">${escapeHtml(k.sub)}</div>
             ${k.delta.html}
             <div class="relx-kpi-spark"><svg class="relx-spark-svg" data-metric="${k.id}" viewBox="0 0 120 32" preserveAspectRatio="none"></svg></div>
-        </div>
-    `).join('');
+        </div>`;
+    }).join('');
 
-    // Distribuição (donut)
-    const totalPats = snap.totalPats || 0;
-    const taxa = snap.levantadas && totalPats ? Math.round((snap.levantadas / totalPats) * 100) : 0;
+    // ── Bloco Distribuição (Donut sem dupla contagem) ─────────────────────
+    const totalPats   = snap.totalPats || 0;
+    const closedCount = (snap.levPrazo || 0) + (snap.levAtraso || 0);
+    const taxa        = totalPats > 0 ? Math.round((closedCount / totalPats) * 100) : 0;
+    const pal         = _relPalette();
+
     const distribuicaoHtml = `
-        <div class="relx-block relx-block-distrib" style="animation-delay:340ms">
+        <div class="relx-block relx-block-distrib">
             <div class="relx-block-hdr">
                 <h3 class="relx-block-title">Distribuição de PATs</h3>
-                <span class="relx-block-pill">${_mesLabel(mesKey)}</span>
+                <span class="relx-block-pill">${escapeHtml(snap.periodoLabel)}</span>
             </div>
             <div class="relx-donut-wrap">
                 <canvas id="relx-donut" width="160" height="160" class="relx-donut-canvas"></canvas>
@@ -715,124 +880,160 @@ function _relBuildLayout(snap, snapAnt, sparkData, totalSaidas, hasTotal, snapAn
                 </div>
             </div>
             <div class="relx-legend">
-                <div class="relx-legend-row"><span class="relx-dot" style="background:#0f172a"></span><span class="relx-legend-txt">Levant. s/guia</span><span class="relx-legend-val">${snap.levantadasSemGuia || 0}</span></div>
-                <div class="relx-legend-row"><span class="relx-dot" style="background:#f97316"></span><span class="relx-legend-txt">Levant. c/guia</span><span class="relx-legend-val">${snap.levantadasComGuia || 0}</span></div>
-                <div class="relx-legend-row"><span class="relx-dot" style="background:#f59e0b"></span><span class="relx-legend-txt">Pendentes</span><span class="relx-legend-val">${snap.pendentes || 0}</span></div>
-                <div class="relx-legend-row"><span class="relx-dot" style="background:#cbd5e1"></span><span class="relx-legend-txt">Histórico</span><span class="relx-legend-val">${snap.historico || 0}</span></div>
+                <div class="relx-legend-row"><span class="relx-dot" style="background:${pal.ok}"></span><span class="relx-legend-txt">Levant. no prazo</span><span class="relx-legend-val">${snap.levPrazo || 0}</span></div>
+                <div class="relx-legend-row"><span class="relx-dot" style="background:${pal.warn}"></span><span class="relx-legend-txt">Levant. ≥ ${_REL_PAT_URGENTE_DIAS}d</span><span class="relx-legend-val">${snap.levAtraso || 0}</span></div>
+                <div class="relx-legend-row"><span class="relx-dot" style="background:${pal.info}"></span><span class="relx-legend-txt">Pendentes</span><span class="relx-legend-val">${snap.pendNormais || 0}</span></div>
+                <div class="relx-legend-row"><span class="relx-dot" style="background:${pal.bad}"></span><span class="relx-legend-txt">Pendentes urgentes</span><span class="relx-legend-val">${snap.pendUrgentes || 0}</span></div>
             </div>
             <div class="relx-conclusao">
                 <div class="relx-conclusao-lbl">Taxa de conclusão</div>
                 <div class="relx-conclusao-val" data-target="${taxa}" data-suffix="%">0%</div>
                 <div class="relx-conclusao-bar"><div class="relx-conclusao-fill" style="--pct:${taxa}%"></div></div>
             </div>
-        </div>
-    `;
+        </div>`;
 
-    // Top saídas (com mini-tabs)
-    const tabsSaidas = [
-        { id: 'all',    label: 'Todas',    data: snap.top5 || [] },
-        { id: 'pat',    label: 'PATs',     data: [] }, // vazio por enquanto — preenchido via movimentos filtrados client-side se precisar
-        { id: 'guia',   label: 'Guias',    data: snap.topGuias || [] },
-        { id: 'manual', label: 'Manuais',  data: [] },
-    ];
-    // Por agora mostramos Todas + Guias (os mais relevantes); os outros ficam como placeholder
+    // ── Bloco Top Saídas (com abas reais por origem) ──────────────────────
+    const tpt = snap.topPorTipo || {};
+    const originDefs = [
+        { id: 'todas',      label: 'Todas',      items: tpt.todas      || snap.top5     || [], color: pal.bar },
+        { id: 'guia',       label: 'Guias',      items: tpt.guia       || snap.topGuias || [], color: pal.accent },
+        { id: 'pat',        label: 'PATs',       items: tpt.pat        || [],                  color: pal.info },
+        { id: 'manual',     label: 'Manuais',    items: tpt.manual     || [],                  color: pal.muted },
+        { id: 'inventario', label: 'Inventário', items: tpt.inventario || [],                  color: pal.warn },
+    ].filter((t, idx) => idx < 2 || t.items.length > 0);
+
+    const saidasTabsHtml = originDefs.map((t, i) =>
+        `<button type="button" class="relx-minitab${i === 0 ? ' active' : ''}" data-tab="${t.id}">${t.label}</button>`
+    ).join('');
+    const saidasPanelsHtml = originDefs.map((t, i) =>
+        `<div class="relx-barlist${i === 0 ? '' : ' is-hidden'}" data-panel="saidas-${t.id}">${_relBarListHtml(t.items, t.color)}</div>`
+    ).join('');
+
     const saidasHtml = `
-        <div class="relx-block relx-block-saidas" style="animation-delay:420ms">
+        <div class="relx-block relx-block-saidas">
             <div class="relx-block-hdr">
                 <h3 class="relx-block-title">Top referências — saídas</h3>
-                <div class="relx-minitabs" data-tabs-group="saidas">
-                    <button class="relx-minitab active" data-tab="all">Todas</button>
-                    <button class="relx-minitab" data-tab="guia">Só Guias</button>
+                <div class="relx-minitabs" data-tabs-group="saidas">${saidasTabsHtml}</div>
+            </div>
+            ${saidasPanelsHtml}
+        </div>`;
+
+    // ── Bloco Rutura & Reposição (topEsgotados) ───────────────────────────
+    const esg = snap.topEsgotados || [];
+    const ruturaBody = esg.length
+        ? `<div class="relx-rutura-list">${esg.map(it => {
+            const un = it.unidade && it.unidade !== 'un' ? it.unidade : 'un.';
+            return `<div class="relx-rutura-row">
+                <div class="relx-rutura-main">
+                    <span class="relx-bar-code">${escapeHtml(it.codigo || '—')}</span>
+                    <span class="relx-bar-name">${escapeHtml(it.nome || '')}</span>
                 </div>
-            </div>
-            <div class="relx-barlist" data-panel="saidas-all">
-                ${_relBarListHtml(snap.top5, 'saidas-all')}
-            </div>
-            <div class="relx-barlist is-hidden" data-panel="saidas-guia">
-                ${_relBarListHtml(snap.topGuias, 'saidas-guia')}
-            </div>
-        </div>
-    `;
+                <div class="relx-rutura-right">
+                    <span class="relx-rutura-qty">${it.qty} ${escapeHtml(un)} saídas</span>
+                    <span class="relx-rutura-badge">Stock 0</span>
+                </div>
+            </div>`;
+        }).join('')}</div>`
+        : `<div class="relx-rutura-ok">${ico('check-circle', { size: 16, strokeWidth: 2, color: pal.ok })}<span>Sem ruturas nos artigos mais consumidos deste período.</span></div>`;
 
-    // Bloco separado: materiais em guias (destaque para planeamento de encomendas)
-    const guiasHtml = `
-        <div class="relx-block relx-block-guias" style="animation-delay:500ms">
+    const ruturaHtml = `
+        <div class="relx-block relx-block-rutura">
             <div class="relx-block-hdr">
-                <h3 class="relx-block-title"><span class="relx-star">⚑</span> Materiais em guias</h3>
-                <span class="relx-block-pill relx-pill-orange">planear encomendas</span>
+                <h3 class="relx-block-title">${ico('alert-triangle', { size: 14, strokeWidth: 2.2, color: esg.length ? pal.bad : pal.ok })} Rutura &amp; Reposição</h3>
+                <span class="relx-block-pill ${esg.length ? 'relx-pill-red' : 'relx-pill-ok'}">${esg.length ? `${esg.length} esgotado${esg.length > 1 ? 's' : ''}` : 'Em dia'}</span>
             </div>
-            ${snap.topGuias && snap.topGuias.length
-                ? `<div class="relx-barlist">${_relBarListHtml(snap.topGuias, 'guias', '#f97316')}</div>`
-                : '<div class="relx-empty-inline">Sem guias separadas no período</div>'
-            }
-        </div>
-    `;
+            ${ruturaBody}
+        </div>`;
 
-    // Ferramentas (com mini-tabs dias/requisições)
+    // ── Bloco Ferramentas (Dias fora / Requisições) ───────────────────────
     const ferramentasHtml = `
-        <div class="relx-block relx-block-ferr" style="animation-delay:580ms">
+        <div class="relx-block relx-block-ferr">
             <div class="relx-block-hdr">
                 <h3 class="relx-block-title">Ferramentas</h3>
                 <div class="relx-minitabs" data-tabs-group="ferr">
-                    <button class="relx-minitab active" data-tab="dias">Dias fora</button>
-                    <button class="relx-minitab" data-tab="req">Requisições</button>
+                    <button type="button" class="relx-minitab active" data-tab="dias">Dias fora</button>
+                    <button type="button" class="relx-minitab" data-tab="req">Requisições</button>
                 </div>
             </div>
-            <div class="relx-barlist" data-panel="ferr-dias">
-                ${_relFerrDiasHtml(snap.topFerrDias, mesKey)}
-            </div>
-            <div class="relx-barlist is-hidden" data-panel="ferr-req">
-                ${_relFerrReqHtml(snap.topFerr)}
-            </div>
-        </div>
-    `;
+            <div class="relx-barlist" data-panel="ferr-dias">${_relFerrDiasHtml(snap.topFerrDias, snap.diasPeriodo)}</div>
+            <div class="relx-barlist is-hidden" data-panel="ferr-req">${_relFerrReqHtml(snap.topFerr)}</div>
+        </div>`;
 
-    // Top clientes
+    // ── Bloco Top Clientes ────────────────────────────────────────────────
     const clientesHtml = `
-        <div class="relx-block relx-block-clientes" style="animation-delay:660ms">
+        <div class="relx-block relx-block-clientes">
             <div class="relx-block-hdr">
                 <h3 class="relx-block-title">Top clientes</h3>
                 <span class="relx-block-pill">${(snap.topClientes || []).length} estab.</span>
             </div>
             ${snap.topClientes && snap.topClientes.length
-                ? `<ol class="relx-ranking">${
-                    snap.topClientes.map((c, i) => `
-                        <li class="relx-rank-row" style="animation-delay:${700 + i * 50}ms">
-                            <span class="relx-rank-pos relx-rank-${Math.min(i+1,5)}">${i + 1}</span>
-                            <div class="relx-rank-info">
-                                <div class="relx-rank-name">${escapeHtml(c.nome)}</div>
-                                <div class="relx-rank-sub">${c.comGuia > 0 ? c.comGuia + ' com guia transporte' : 'sem guia'}</div>
-                            </div>
-                            <div class="relx-rank-val">
-                                <div class="relx-rank-num">${c.total}</div>
-                                <div class="relx-rank-unit">PATs</div>
-                            </div>
-                        </li>
-                    `).join('')
-                }</ol>`
+                ? `<ol class="relx-ranking">${snap.topClientes.map((c, i) => {
+                    const sub = c.levantadas != null
+                        ? `${c.levantadas} levant. · ${c.pendentes || 0} pend.`
+                        : (c.comGuia > 0 ? `${c.comGuia} com guia` : 'PATs registadas');
+                    return `<li class="relx-rank-row">
+                        <span class="relx-rank-pos relx-rank-${Math.min(i + 1, 5)}">${i + 1}</span>
+                        <div class="relx-rank-info">
+                            <div class="relx-rank-name">${escapeHtml(c.nome)}</div>
+                            <div class="relx-rank-sub">${escapeHtml(sub)}</div>
+                        </div>
+                        <div class="relx-rank-val">
+                            <div class="relx-rank-num">${c.total}</div>
+                            <div class="relx-rank-unit">PATs</div>
+                        </div>
+                    </li>`;
+                }).join('')}</ol>`
                 : '<div class="relx-empty-inline">Sem PATs no período</div>'
             }
-        </div>
-    `;
+        </div>`;
 
-    // Insights avançados
+    // ── Bloco Atividade por Técnico (PATs + Guias) ────────────────────────
+    const tecnicos = snap.topTecnicos || [];
+    const maxTec   = tecnicos[0]?.total || 1;
+    const tecnicosHtml = `
+        <div class="relx-block relx-block-tecnicos">
+            <div class="relx-block-hdr">
+                <h3 class="relx-block-title">${ico('users', { size: 14, strokeWidth: 2 })} Atividade por técnico</h3>
+                <span class="relx-block-pill">${tecnicos.length} técnico${tecnicos.length === 1 ? '' : 's'}</span>
+            </div>
+            ${tecnicos.length
+                ? `<div class="relx-barlist">${tecnicos.map((t, i) => {
+                    const pct = Math.round((t.total / maxTec) * 100);
+                    const det = [
+                        t.pats  ? `${t.pats} PAT${t.pats > 1 ? 's' : ''}` : '',
+                        t.guias ? `${t.guias} guia${t.guias > 1 ? 's' : ''}` : '',
+                    ].filter(Boolean).join(' · ');
+                    return `<div class="relx-bar-row">
+                        <div class="relx-bar-meta">
+                            <span class="relx-bar-name">${escapeHtml(t.nome)}</span>
+                            <span class="relx-bar-val">${escapeHtml(det || String(t.total))}</span>
+                        </div>
+                        <div class="relx-bar-track">
+                            <div class="relx-bar-fill" data-w="${pct}" style="background:${pal.info}"></div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`
+                : '<div class="relx-empty-inline">Sem atividade de técnicos registada no período</div>'
+            }
+        </div>`;
+
+    // ── Bloco Observações Automáticas ─────────────────────────────────────
     const insights = _relBuildInsightsAvancados(snap, snapAnt, sparkData, snapAnt2, snapAnt3);
     const insightsHtml = insights.length ? `
-        <div class="relx-block relx-block-insights" style="animation-delay:740ms">
+        <div class="relx-block relx-block-insights">
             <div class="relx-block-hdr">
                 <h3 class="relx-block-title">Observações automáticas</h3>
                 <span class="relx-block-pill relx-pill-live">${insights.length} alerta${insights.length > 1 ? 's' : ''}</span>
             </div>
             <div class="relx-insights-list">
                 ${insights.map((it, i) => `
-                    <div class="relx-insight relx-insight-${it.level}" style="animation-delay:${760 + i * 60}ms">
+                    <div class="relx-insight relx-insight-${it.level}">
                         <span class="relx-insight-icon">${it.icon}</span>
                         <span class="relx-insight-text">${it.text}</span>
                     </div>
                 `).join('')}
             </div>
-        </div>
-    ` : '';
+        </div>` : '';
 
     return `
         <div class="relx-grid">
@@ -840,7 +1041,7 @@ function _relBuildLayout(snap, snapAnt, sparkData, totalSaidas, hasTotal, snapAn
             <div class="relx-row-main">
                 <div class="relx-col-left">
                     ${saidasHtml}
-                    ${guiasHtml}
+                    ${ruturaHtml}
                 </div>
                 <div class="relx-col-right">
                     ${distribuicaoHtml}
@@ -850,47 +1051,58 @@ function _relBuildLayout(snap, snapAnt, sparkData, totalSaidas, hasTotal, snapAn
                 ${ferramentasHtml}
                 ${clientesHtml}
             </div>
-            ${insightsHtml}
-        </div>
-    `;
+            <div class="relx-row-extra">
+                ${tecnicosHtml}
+                ${insightsHtml}
+            </div>
+        </div>`;
 }
 
-// ── Helpers de construção ─────────────────────────────────────────────────
-function _relBarListHtml(items, prefix, color) {
+// Paleta adaptada a tema claro e escuro
+function _relPalette() {
+    const dark = document.body.classList.contains('dark-mode');
+    return {
+        bar:    dark ? '#60a5fa' : '#0f172a',
+        accent: '#f97316',
+        info:   dark ? '#60a5fa' : '#2563eb',
+        ok:     dark ? '#4ade80' : '#16a34a',
+        warn:   dark ? '#fbbf24' : '#f59e0b',
+        bad:    dark ? '#f87171' : '#dc2626',
+        muted:  dark ? '#94a3b8' : '#64748b',
+    };
+}
+
+// ── Helpers de barras ─────────────────────────────────────────────────────
+function _relBarListHtml(items, color) {
     if (!items || !items.length) return '<div class="relx-empty-inline">Sem dados no período</div>';
     const maxQ = items[0]?.qty || 1;
-    const defaultColor = '#0f172a';
+    const c    = color || _relPalette().bar;
     return items.map((it, i) => {
-        const pct = Math.round((it.qty / maxQ) * 100);
-        const c = color || defaultColor;
-        // Usa a unidade do stock (ex: kg para gás) em vez de "un." fixo.
-        // Se não houver unidade resolvida, assume 'un'.
+        const pct     = Math.round((it.qty / maxQ) * 100);
         const unidade = it.unidade && it.unidade !== 'un' ? it.unidade : 'un.';
-        const qtyFmt  = `${it.qty} ${unidade}`;
         return `
-            <div class="relx-bar-row" style="animation-delay:${i * 60}ms">
+            <div class="relx-bar-row">
                 <div class="relx-bar-meta">
                     <span class="relx-bar-code">${escapeHtml(it.codigo || '')}</span>
                     <span class="relx-bar-name">${escapeHtml(it.nome || '')}</span>
-                    <span class="relx-bar-val" style="color:${c}">${qtyFmt}</span>
+                    <span class="relx-bar-val" style="color:${c}">${it.qty} ${escapeHtml(unidade)}</span>
                 </div>
                 <div class="relx-bar-track">
                     <div class="relx-bar-fill" data-w="${pct}" style="background:${c}"></div>
                 </div>
-            </div>
-        `;
+            </div>`;
     }).join('');
 }
 
-function _relFerrDiasHtml(items, mesKey) {
+function _relFerrDiasHtml(items, diasPeriodo) {
     if (!items || !items.length) return '<div class="relx-empty-inline">Sem dados de alocação</div>';
-    const [y, m] = mesKey.split('-').map(Number);
-    const diasMes = new Date(y, m, 0).getDate();
+    const base = Math.max(1, Number(diasPeriodo) || 30);
+    const pal  = _relPalette();
     return items.map((t, i) => {
-        const pct = Math.round((t.dias / diasMes) * 100);
-        const color = pct >= 80 ? '#dc2626' : pct >= 50 ? '#f59e0b' : '#0f172a';
+        const pct   = Math.min(100, Math.round((t.dias / base) * 100));
+        const color = pct >= 80 ? pal.bad : pct >= 50 ? pal.warn : pal.bar;
         return `
-            <div class="relx-bar-row" style="animation-delay:${i * 60}ms">
+            <div class="relx-bar-row">
                 <div class="relx-bar-meta">
                     <span class="relx-bar-name">${escapeHtml(t.nome)}</span>
                     <span class="relx-bar-val" style="color:${color}">${t.dias}d · ${pct}%</span>
@@ -898,250 +1110,52 @@ function _relFerrDiasHtml(items, mesKey) {
                 <div class="relx-bar-track">
                     <div class="relx-bar-fill" data-w="${pct}" style="background:${color}"></div>
                 </div>
-            </div>
-        `;
+            </div>`;
     }).join('');
 }
 
 function _relFerrReqHtml(items) {
     if (!items || !items.length) return '<div class="relx-empty-inline">Sem requisições no período</div>';
     const max = items[0]?.count || 1;
+    const c   = _relPalette().bar;
     return items.map((t, i) => {
         const pct = Math.round((t.count / max) * 100);
         return `
-            <div class="relx-bar-row" style="animation-delay:${i * 60}ms">
+            <div class="relx-bar-row">
                 <div class="relx-bar-meta">
                     <span class="relx-bar-name">${escapeHtml(t.nome)}</span>
                     <span class="relx-bar-val">${t.count}× requisit.</span>
                 </div>
                 <div class="relx-bar-track">
-                    <div class="relx-bar-fill" data-w="${pct}" style="background:#0f172a"></div>
+                    <div class="relx-bar-fill" data-w="${pct}" style="background:${c}"></div>
                 </div>
-            </div>
-        `;
+            </div>`;
     }).join('');
 }
 
-// ── Delta helper (chips de tendência) ─────────────────────────────────────
-function _relDelta(val, ant, suffix = '') {
-    if (ant == null || val == null) return { html: '<div class="relx-chip relx-chip-neu">—</div>', diff: 0 };
-    const diff = val - ant;
-    if (Math.abs(diff) < 0.5) return { html: '<div class="relx-chip relx-chip-neu">= igual</div>', diff: 0 };
+// ── Delta helper (respeita invert=true para métricas onde descer é bom) ───
+function _relDelta(val, ant, suffix = '', invert = false, vsLabel = 'ant.') {
+    if (ant == null || val == null) return { html: '<div class="relx-chip relx-chip-neu">sem comparação</div>', diff: 0 };
+    const diff = _REL_R3(val - ant);
+    if (Math.abs(diff) < 0.05) return { html: `<div class="relx-chip relx-chip-neu">= igual · ${escapeHtml(vsLabel)}</div>`, diff: 0 };
     const up = diff > 0;
-    const cls = up ? 'relx-chip-up' : 'relx-chip-dn';
-    const ico = up ? '▲' : '▼';
+    let cls;
+    if (invert) {
+        cls = up ? 'relx-chip-bad' : 'relx-chip-good';
+    } else {
+        cls = up ? 'relx-chip-up' : 'relx-chip-dn';
+    }
+    const sym = up ? '▲' : '▼';
+    const fmt = Math.abs(diff) % 1 ? Math.abs(diff).toFixed(1) : String(Math.round(Math.abs(diff)));
     return {
-        html: `<div class="relx-chip ${cls}">${ico} ${Math.abs(diff).toFixed(diff % 1 ? 1 : 0)}${suffix} vs ant.</div>`,
+        html: `<div class="relx-chip ${cls}">${sym} ${fmt}${escapeHtml(suffix)} vs ${escapeHtml(vsLabel)}</div>`,
         diff,
     };
 }
 
-// ── Fetch período / histórico ─────────────────────────────────────────────
-// _relRange: 'mes' | '30' | '14' | '7'
-// 'mes': usa snapshot do mês
-// '7'/'14'/'30': janela móvel a partir de hoje — constrói snapshot em memória
-async function _relFetchPeriod(mesKey, range) {
-    if (range === 'mes') {
-        return await _lerSnapshot(mesKey);
-    }
-    // Janela móvel
-    const ndays = parseInt(range, 10);
-    if (!ndays || ndays < 1) return await _lerSnapshot(mesKey);
-    return await _relBuildWindow(ndays);
-}
-
-// Constrói snapshot-like para últimos N dias
-async function _relBuildWindow(ndays) {
-    const now = Date.now();
-    const ini = now - ndays * 86400000;
-    const fim = now;
-
-    // Fetch pats (usa cache actual — não ideal mas adequado)
-    let pats = [];
-    try {
-        const patData = await _fetchPats(false);
-        pats = Object.values(patData || {});
-    } catch(_e) {}
-
-    // Ferramentas actuais
-    let ferrData = {};
-    try {
-        ferrData = (await fetchCollection('ferramentas', false)) || {};
-    } catch(_e) {}
-
-    // Map código → unidade (stock lookup)
-    const unidadePorCodigo = {};
-    let stockZero = 0;
-    const stockByCodigo = {};
-    try {
-        const stockRaw = await fetchCollection('stock', false);
-        Object.values(stockRaw || {}).forEach(item => {
-            if (!item.codigo) return;
-            const codU = item.codigo.toUpperCase();
-            unidadePorCodigo[codU] = item.unidade || 'un';
-            stockByCodigo[codU] = item;
-            if ((item.quantidade || 0) === 0) stockZero++;
-        });
-    } catch(_e) {}
-
-    // Movimentos no range — como não podemos query por ts (precisaria de índice),
-    // lemos os movimentos do mês actual E anterior para cobrir 30 dias
-    const mesActual = _mesKey(0);
-    const mesAnt    = _mesKey(-1);
-    const movData = {};
-    for (const mk of [mesAnt, mesActual]) {
-        try {
-            const movUrl = await authUrl(`${MOV_URL}.json?orderBy="mes"&equalTo="${mk}"`);
-            const res = await fetch(movUrl);
-            if (res.ok) {
-                const d = await res.json();
-                if (d && typeof d === 'object' && !Array.isArray(d)) Object.assign(movData, d);
-            }
-        } catch(_e) {}
-    }
-
-    // Filtrar por ts dentro do range
-    const movsRange = Object.values(movData).filter(m => m.ts && m.ts >= ini && m.ts <= fim);
-
-    // PATs criadas no range
-    const patsMes = pats.filter(p => p.criadoEm >= ini && p.criadoEm <= fim);
-    const patsLevantadas = pats.filter(p => {
-        const levTs = p.levantadoEm || p.saidaEm;
-        return levTs && levTs >= ini && levTs <= fim;
-    });
-
-    const pendentes = patsMes.filter(p => p.status !== 'levantado' && p.status !== 'historico');
-    const comDuracao = patsLevantadas.filter(p => p.criadoEm && (p.levantadoEm || p.saidaEm));
-    const totalN = comDuracao.length + pendentes.length;
-    const duracaoMedia = totalN > 0
-        ? Math.round((comDuracao.reduce((a,p) => a + _calcDias(p.criadoEm, p.levantadoEm || p.saidaEm), 0)
-            + pendentes.reduce((a,p) => a + _calcDias(p.criadoEm), 0)) / totalN)
-        : null;
-
-    // Saídas
-    const refCount = {};
-    const refCountGuias = {};
-    let totalSaidasReal = 0;
-    const saidasPorTipo = { saida_pat: 0, saida_manual: 0, saida_guia: 0, remocao: 0 };
-    movsRange.forEach(m => {
-        if (!m.codigo) return;
-        const qtd = m.quantidade || 1;
-        const codU = m.codigo.toUpperCase();
-        const unidade = unidadePorCodigo[codU] || 'un';
-        const isEstorno = typeof m.tipo === 'string' && m.tipo.startsWith('estorno_');
-        const sign = isEstorno ? -1 : 1;
-        const tipoBucket = isEstorno ? m.tipo.replace(/^estorno_/, 'saida_') : m.tipo;
-
-        totalSaidasReal += qtd * sign;
-        if (saidasPorTipo[tipoBucket] !== undefined) saidasPorTipo[tipoBucket] += qtd * sign;
-
-        if (!refCount[codU]) refCount[codU] = { codigo: m.codigo, nome: m.nome, qty: 0, unidade };
-        refCount[codU].qty += qtd * sign;
-        if (m.tipo === 'saida_guia' || m.tipo === 'estorno_guia') {
-            if (!refCountGuias[codU]) refCountGuias[codU] = { codigo: m.codigo, nome: m.nome, qty: 0, unidade };
-            refCountGuias[codU].qty += qtd * sign;
-        }
-    });
-    Object.keys(saidasPorTipo).forEach(k => { if (saidasPorTipo[k] < 0) saidasPorTipo[k] = 0; });
-    const top5     = Object.values(refCount).filter(r => r.qty > 0).sort((a,b) => b.qty - a.qty).slice(0, 5);
-    const topGuias = Object.values(refCountGuias).filter(r => r.qty > 0).sort((a,b) => b.qty - a.qty).slice(0, 5);
-    if (totalSaidasReal < 0) totalSaidasReal = 0;
-
-    // Clientes
-    const clienteCount = {};
-    patsMes.forEach(p => {
-        const nome = (p.estabelecimento || 'Sem estabelecimento').trim();
-        if (!clienteCount[nome]) clienteCount[nome] = { nome, total: 0, comGuia: 0 };
-        clienteCount[nome].total++;
-        if (p.separacao) clienteCount[nome].comGuia++;
-    });
-    const topClientes = Object.values(clienteCount).sort((a,b) => b.total - a.total).slice(0, 5);
-
-    // Ferramentas — dias fora no range
-    const ferrDias = [];
-    const ferrCount = {};
-    Object.values(ferrData).forEach(t => {
-        if (!t.nome) return;
-        const hist = t.historico ? Object.values(t.historico)
-            .sort((a,b) => _relParseEvTs(a.data) - _relParseEvTs(b.data)) : [];
-        let dias = 0, lastAtrib = null;
-        hist.forEach(ev => {
-            const evTs = _relParseEvTs(ev.data);
-            if (ev.acao === 'atribuida') {
-                if (evTs > fim) return;
-                lastAtrib = Math.max(evTs, ini);
-                const tLbl = typeof _toolDisplayLabel === 'function' ? _toolDisplayLabel(t) : t.nome;
-                ferrCount[tLbl] = (ferrCount[tLbl] || 0) + (evTs >= ini ? 1 : 0);
-            } else if (ev.acao === 'devolvida' && lastAtrib) {
-                const devTs = Math.min(evTs, fim);
-                if (devTs > lastAtrib) dias += Math.round((devTs - lastAtrib) / 86400000);
-                lastAtrib = null;
-            }
-        });
-        if (lastAtrib && t.status === 'alocada') {
-            const extra = Math.round((fim - lastAtrib) / 86400000);
-            if (extra > 0) dias += extra;
-        }
-        if (dias > 0) ferrDias.push({ nome: typeof _toolDisplayLabel === 'function' ? _toolDisplayLabel(t) : t.nome, dias });
-    });
-    const topFerrDias = ferrDias.sort((a,b) => b.dias - a.dias).slice(0, 5);
-    const topFerr = Object.entries(ferrCount).filter(([,c]) => c > 0)
-        .sort((a,b) => b[1] - a[1]).slice(0, 6)
-        .map(([nome, count]) => ({ nome, count }));
-
-    // Guias — não re-fetch aqui (estimamos via movs saida_guia > 0 ...)
-    const guiasCount = 0; // não fiável na janela móvel sem query adicional
-
-    const levantadasComGuia = patsLevantadas.filter(p => !!p.separacao).length;
-    const levantadasSemGuia = patsLevantadas.length - levantadasComGuia;
-    const historicoN        = patsMes.filter(p => p.status === 'historico').length;
-    const porFunc = {};
-    patsLevantadas.forEach(p => {
-        const f = p.funcionario || 'Sem funcionário';
-        porFunc[f] = (porFunc[f] || 0) + 1;
-    });
-
-    return {
-        mes: `${ndays}d`,
-        totalPats: patsMes.length,
-        levantadas: patsLevantadas.length,
-        levantadasComGuia, levantadasSemGuia,
-        comGuia: levantadasComGuia,
-        pendentes: pendentes.length,
-        historico: historicoN,
-        duracaoMedia,
-        totalSaidas: totalSaidasReal,
-        saidasPorTipo,
-        guiasCount,
-        stockZero,
-        porFunc,
-        top5, topGuias,
-        topFerr, topClientes, topFerrDias,
-        ts: Date.now(),
-    };
-}
-
-// Lê últimos N snapshots para sparklines
-async function _relFetchHistorico(n, mesKeyActual) {
-    const result = { pats: [], saidas: [], duracao: [], guias: [] };
-    for (let i = n - 1; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(1);
-        d.setMonth(d.getMonth() + _relMesOffset - i);
-        const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        let s = null;
-        try { s = await _lerSnapshot(mk); } catch(_e) {}
-        result.pats.push(s?.totalPats || 0);
-        const sai = s?.totalSaidas ?? (s?.top5 || []).reduce((a, b) => a + (b.qty || 0), 0);
-        result.saidas.push(sai || 0);
-        result.duracao.push(s?.duracaoMedia || 0);
-        result.guias.push(s?.guiasCount || 0);
-    }
-    return result;
-}
-
-// ── Desenhar sparkline SVG com animação de path ───────────────────────────
-function _relDrawSparklines(sparkData, snap) {
+// ── Sparklines SVG ────────────────────────────────────────────────────────
+function _relDrawSparklines(sparkData) {
+    if (!sparkData) return;
     const metricMap = {
         pats:    sparkData.pats,
         saidas:  sparkData.saidas,
@@ -1151,25 +1165,21 @@ function _relDrawSparklines(sparkData, snap) {
     document.querySelectorAll('.relx-spark-svg').forEach(svg => {
         const metric = svg.dataset.metric;
         const data   = metricMap[metric] || [];
-        if (!data.length) return;
+        if (data.length < 2) return;
 
         const W = 120, H = 32, P = 2;
-        const max = Math.max(...data, 1);
-        const min = Math.min(...data, 0);
+        const max   = Math.max(...data, 1);
+        const min   = Math.min(...data, 0);
         const range = max - min || 1;
-        const step = (W - P * 2) / Math.max(data.length - 1, 1);
+        const step  = (W - P * 2) / Math.max(data.length - 1, 1);
 
-        const pts = data.map((v, i) => {
-            const x = P + i * step;
-            const y = H - P - ((v - min) / range) * (H - P * 2);
-            return [x, y];
-        });
-
-        const d = pts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(' ');
-        const dFill = d + ` L ${W - P} ${H - P} L ${P} ${H - P} Z`;
-
-        // Ultimate point highlight
-        const last = pts[pts.length - 1];
+        const pts = data.map((v, i) => [
+            P + i * step,
+            H - P - ((v - min) / range) * (H - P * 2),
+        ]);
+        const d     = pts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(' ');
+        const dFill = `${d} L ${W - P} ${H - P} L ${P} ${H - P} Z`;
+        const last  = pts[pts.length - 1];
 
         svg.innerHTML = `
             <defs>
@@ -1178,90 +1188,82 @@ function _relDrawSparklines(sparkData, snap) {
                     <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
                 </linearGradient>
             </defs>
-            <path d="${dFill}" fill="url(#sg-${metric})" class="relx-spark-area" />
-            <path d="${d}" fill="none" stroke="#f97316" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="relx-spark-line" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
-            <circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="#f97316" class="relx-spark-dot"/>
-        `;
+            <path d="${dFill}" fill="url(#sg-${metric})" class="relx-spark-area"/>
+            <path d="${d}" fill="none" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="relx-spark-line" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+            <circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="#f97316" class="relx-spark-dot"/>`;
     });
 }
 
-// ── Donut (Chart.js) + número animado central ─────────────────────────────
+// ── Donut Chart.js (4 fatias mutuamente exclusivas) ───────────────────────
 function _relDrawDonut(snap) {
     const canvas = $id('relx-donut');
     if (!canvas || !window.Chart) return;
-    if (_relDonutChart) { try { _relDonutChart.destroy(); } catch(_e) {} _relDonutChart = null; }
+    _relDestroyCharts();
+
+    const pal  = _relPalette();
     const data = [
-        Math.max(snap.levantadasSemGuia || 0, 0),
-        Math.max(snap.levantadasComGuia || 0, 0),
-        Math.max(snap.pendentes         || 0, 0),
-        Math.max(snap.historico         || 0, 0),
+        Math.max(snap.levPrazo     || 0, 0),
+        Math.max(snap.levAtraso    || 0, 0),
+        Math.max(snap.pendNormais  || 0, 0),
+        Math.max(snap.pendUrgentes || 0, 0),
     ];
+    const hasData = data.some(v => v > 0);
+
     _relDonutChart = new Chart(canvas, {
         type: 'doughnut',
         data: {
             datasets: [{
-                data,
-                backgroundColor: ['#0f172a', '#f97316', '#f59e0b', '#cbd5e1'],
-                borderWidth: 0,
-                hoverOffset: 5,
-            }]
+                data:            hasData ? data : [1],
+                backgroundColor: hasData ? [pal.ok, pal.warn, pal.info, pal.bad] : [pal.muted + '33'],
+                borderWidth:     0,
+                hoverOffset:     hasData ? 5 : 0,
+            }],
         },
         options: {
-            responsive: false, cutout: '72%',
-            animation: { animateRotate: true, duration: 1200, easing: 'easeOutQuart' },
+            responsive: false,
+            cutout: '72%',
+            animation: { animateRotate: false, duration: 0 },
             plugins: { legend: { display: false }, tooltip: { enabled: false } },
-        }
+        },
     });
-    _relAnimCount('relx-donut-num', snap.totalPats || 0, 1100);
 
-    // Taxa de conclusão animação
+    _relAnimCount('relx-donut-num', snap.totalPats || 0, 950);
+
     const taxaEl = document.querySelector('.relx-conclusao-val[data-target]');
     if (taxaEl) {
-        const target = parseInt(taxaEl.dataset.target) || 0;
-        _relAnimCountTo(taxaEl, target, 1000, '%');
+        const target = parseInt(taxaEl.dataset.target, 10) || 0;
+        _relAnimCountTo(taxaEl, target, 900, '', '%');
     }
 }
 
-// ── Animar barras ─────────────────────────────────────────────────────────
+// ── Aplicação imediata de barras e valores (sem atrasos artificiais) ───────
 function _relAnimateBars() {
-    // Usa requestAnimationFrame para garantir que o style.width aplica depois do reveal.
-    requestAnimationFrame(() => {
-        document.querySelectorAll('.relx-bar-fill[data-w]').forEach((bar, i) => {
-            setTimeout(() => { bar.style.width = bar.dataset.w + '%'; }, 200 + i * 40);
-        });
+    document.querySelectorAll('.relx-bar-fill[data-w]').forEach(bar => {
+        bar.style.width = bar.dataset.w + '%';
     });
 }
 
-// ── Count up dos KPIs (pega os .relx-kpi-num com data-target) ─────────────
 function _relAnimateKPIs() {
-    document.querySelectorAll('.relx-kpi-num[data-target]').forEach((el, i) => {
-        const target = parseFloat(el.dataset.target) || 0;
-        const prefix = el.dataset.prefix || '';
-        setTimeout(() => _relAnimCountTo(el, target, 1100, prefix, true), 150 + i * 100);
+    document.querySelectorAll('.relx-kpi-num[data-target]').forEach(el => {
+        const target = parseFloat(el.dataset.target);
+        if (!Number.isFinite(target)) return;
+        _relAnimCountTo(el, target, 0, el.dataset.prefix || '', el.dataset.suffix || '');
     });
 }
 
-// Variante do _relAnimCount que aceita elemento em vez de id + prefix/suffix
-function _relAnimCountTo(el, target, dur = 800, suffix = '', prefixed = false) {
+function _relAnimCountTo(el, target, _dur = 0, prefix = '', suffix = '') {
     if (!el) return;
-    // prefixed: se true, 'suffix' é na verdade prefixo (para "~")
-    const apply = (v) => {
-        const n = Math.round(v);
-        el.textContent = prefixed ? (suffix + n) : (n + suffix);
-    };
-    if (target === 0) { apply(0); return; }
-    const start = performance.now();
-    const step = ts => {
-        const p    = Math.min((ts - start) / dur, 1);
-        const ease = 1 - Math.pow(1 - p, 4);
-        apply(target * ease);
-        if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+    el.textContent = `${prefix}${Math.round(Number(target) || 0)}${suffix}`;
+}
+
+function _relAnimCount(elId, target, dur = 800, prefix = '') {
+    const el = $id(elId);
+    if (!el || target == null) return;
+    _relAnimCountTo(el, target, dur, prefix, '');
 }
 
 // ── Mini-tabs handler ─────────────────────────────────────────────────────
-function _relAttachMiniTabs(snap) {
+function _relAttachMiniTabs() {
     document.querySelectorAll('.relx-minitabs').forEach(group => {
         const groupId = group.dataset.tabsGroup;
         group.querySelectorAll('.relx-minitab').forEach(btn => {
@@ -1273,11 +1275,10 @@ function _relAttachMiniTabs(snap) {
                     const match = p.dataset.panel === `${groupId}-${tabId}`;
                     p.classList.toggle('is-hidden', !match);
                     if (match) {
-                        // Re-animar barras quando troca tab
                         p.querySelectorAll('.relx-bar-fill[data-w]').forEach(bar => {
                             bar.style.width = '0';
                             requestAnimationFrame(() => {
-                                setTimeout(() => bar.style.width = bar.dataset.w + '%', 40);
+                                setTimeout(() => { bar.style.width = bar.dataset.w + '%'; }, 35);
                             });
                         });
                     }
@@ -1287,162 +1288,268 @@ function _relAttachMiniTabs(snap) {
     });
 }
 
-// ── Insights avançados ───────────────────────────────────────────────────
-// Gera uma lista de observações automáticas com base no snapshot actual e
-// nos 3 snapshots anteriores. Cada item: { level, icon, text }.
-// Níveis: 'alert' (laranja) · 'warn' (amarelo) · 'info' (azul) · 'good' (verde)
+// ── Observações automáticas (com ícones icons.js + alerta topEsgotados) ───
 function _relBuildInsightsAvancados(snap, snapAnt, sparkData, snapAnt2, snapAnt3) {
     const out = [];
 
-    // 1. Ferramenta com muitos dias fora → considerar 2ª unidade
+    // 0. PRIORITÁRIO: Artigos mais consumidos actualmente esgotados (stock = 0)
+    if (snap.topEsgotados?.length) {
+        const nomes = snap.topEsgotados.slice(0, 3)
+            .map(r => `<b>${escapeHtml(r.codigo)}</b>`).join(', ');
+        const extra = snap.topEsgotados.length > 3 ? ` e mais ${snap.topEsgotados.length - 3}` : '';
+        out.push({
+            level: 'alert',
+            icon:  ico('alert-circle', { size: 15, strokeWidth: 2.2 }),
+            text:  `Rutura em artigos de alta rotação: ${nomes}${extra} estão com <b>stock a 0</b>. Priorizar reposição.`,
+        });
+    }
+
+    // 1. Ferramenta com ≥80% do período fora do armazém
     if (snap.topFerrDias?.length) {
-        const top = snap.topFerrDias[0];
-        const [y, m] = (snap.mes || _mesKey(0)).split('-').map(Number);
-        const diasMes = new Date(y, m, 0).getDate() || 30;
-        const pct = Math.round((top.dias / diasMes) * 100);
+        const top  = snap.topFerrDias[0];
+        const base = Math.max(1, snap.diasPeriodo || 30);
+        const pct  = Math.round((top.dias / base) * 100);
         if (pct >= 80) {
-            out.push({ level: 'warn', icon: ico('alert-triangle', { size: 15, strokeWidth: 2 }), text: `<b>${escapeHtml(top.nome)}</b> esteve <b>${pct}%</b> do período fora do armazém (${top.dias} dias). Considera adquirir uma segunda unidade.` });
+            out.push({
+                level: 'warn',
+                icon:  ico('alert-triangle', { size: 15, strokeWidth: 2 }),
+                text:  `<b>${escapeHtml(top.nome)}</b> esteve <b>${pct}%</b> do período fora do armazém (${top.dias} dias). Considera adquirir uma segunda unidade.`,
+            });
         }
     }
 
-    // 2. Saídas totais disparadas vs média 3 meses
-    if (sparkData && sparkData.saidas?.length >= 4) {
+    // 2. Saídas totais disparadas vs média 3 meses (apenas em vista mensal)
+    if (_relRange === 'mes' && sparkData && sparkData.saidas?.length >= 4) {
         const recentes = sparkData.saidas.slice(-4, -1);
-        const avg = recentes.reduce((a, b) => a + b, 0) / Math.max(recentes.length, 1);
-        const atual = sparkData.saidas[sparkData.saidas.length - 1];
+        const avg      = recentes.reduce((a, b) => a + b, 0) / Math.max(recentes.length, 1);
+        const atual    = sparkData.saidas[sparkData.saidas.length - 1];
         if (avg > 0 && atual > avg * 1.5) {
-            const pct = Math.round(((atual - avg) / avg) * 100);
+            const pct    = Math.round(((atual - avg) / avg) * 100);
             const topRef = snap.top5?.[0];
-            const lider = topRef ? ` Líder: <b>${escapeHtml(topRef.codigo)} — ${escapeHtml(topRef.nome || '')}</b>.` : '';
-            out.push({ level: 'alert', icon: '▲', text: `Saídas subiram <b>+${pct}%</b> vs média 3 meses.${lider} Vigiar stock.` });
+            const lider  = topRef ? ` Líder: <b>${escapeHtml(topRef.codigo)} — ${escapeHtml(topRef.nome || '')}</b>.` : '';
+            out.push({
+                level: 'alert',
+                icon:  ico('trending-up', { size: 15, strokeWidth: 2.2 }),
+                text:  `Saídas subiram <b>+${pct}%</b> vs média 3 meses.${lider} Vigiar stock.`,
+            });
         }
     }
 
     // 3. PATs pendentes acumuladas
     if (snap.pendentes > 5) {
-        out.push({ level: 'info', icon: ico('info', { size: 15, strokeWidth: 2 }), text: `<b>${snap.pendentes}</b> PATs ainda pendentes no fim do período. Garante que todas estão atribuídas a um técnico.` });
+        out.push({
+            level: 'info',
+            icon:  ico('info', { size: 15, strokeWidth: 2 }),
+            text:  `<b>${snap.pendentes}</b> PATs ainda pendentes no período${snap.pendUrgentes ? ` (${snap.pendUrgentes} urgente${snap.pendUrgentes > 1 ? 's' : ''})` : ''}.`,
+        });
     }
 
     // 4. Duração média alta
     if (snap.duracaoMedia != null && snap.duracaoMedia > 10) {
-        out.push({ level: 'warn', icon: ico('clock', { size: 15, strokeWidth: 2 }), text: `Duração média em <b>${snap.duracaoMedia} dias</b> — acima do recomendado. Verifica pendências em aberto.` });
+        out.push({
+            level: 'warn',
+            icon:  ico('clock', { size: 15, strokeWidth: 2 }),
+            text:  `Duração média de levantamento em <b>${snap.duracaoMedia} dias</b> — acima do recomendado.`,
+        });
     }
 
-    // 5. Crescimento guias técnicas vs mês anterior.
-    //    5b tem precedência sobre 5 — se cresceu >50% já é alert, e mostrar ambos
-    //    seria redundante. Antes eram if/else if com 5 a ganhar sempre (diff>=5
-    //    entrava no info e 5b nunca disparava mesmo em casos de crescimento forte).
+    // 5. Guias técnicas vs período anterior
     if (snapAnt && snap.guiasCount && snapAnt.guiasCount) {
-        const diff = snap.guiasCount - snapAnt.guiasCount;
+        const diff         = snap.guiasCount - snapAnt.guiasCount;
         const cresceuMuito = snapAnt.guiasCount > 0 && snap.guiasCount > snapAnt.guiasCount * 1.5;
         if (cresceuMuito) {
-            // 5b — alert de crescimento forte (precedente)
             const pct = Math.round(((snap.guiasCount - snapAnt.guiasCount) / snapAnt.guiasCount) * 100);
-            out.push({ level: 'alert', icon: '⚑', text: `Separações para técnicos cresceram <b>+${pct}%</b> vs mês anterior. Sinal de intensificação da actividade no terreno.` });
+            out.push({
+                level: 'alert',
+                icon:  ico('flag', { size: 15, strokeWidth: 2 }),
+                text:  `Separações para técnicos cresceram <b>+${pct}%</b> vs período anterior.`,
+            });
         } else if (Math.abs(diff) >= 5) {
-            // 5 — delta absoluto relevante
             const sinal = diff > 0 ? '+' : '';
-            out.push({ level: 'info', icon: '⚑', text: `Guias Técnicos: <b>${sinal}${diff}</b> separações vs mês anterior (${snapAnt.guiasCount} → ${snap.guiasCount}).` });
+            out.push({
+                level: 'info',
+                icon:  ico('flag', { size: 15, strokeWidth: 2 }),
+                text:  `Guias Técnicos: <b>${sinal}${diff}</b> separações vs período anterior (${snapAnt.guiasCount} → ${snap.guiasCount}).`,
+            });
         }
     }
 
-    // 6. NOVO: Cliente novo no top 3 (não estava no top 3 do mês anterior)
+    // 6. Cliente novo no Top 3
     if (snap.topClientes?.length && snapAnt?.topClientes?.length) {
         const top3Ant = new Set(snapAnt.topClientes.slice(0, 3).map(c => (c.nome || '').trim().toUpperCase()));
-        const top3Atual = snap.topClientes.slice(0, 3);
-        const novos = top3Atual.filter(c => !top3Ant.has((c.nome || '').trim().toUpperCase()));
-        if (novos.length > 0) {
+        const novos   = snap.topClientes.slice(0, 3).filter(c => !top3Ant.has((c.nome || '').trim().toUpperCase()));
+        if (novos.length) {
             const nomes = novos.map(c => `<b>${escapeHtml(c.nome)}</b> (${c.total} PATs)`).join(', ');
-            out.push({ level: 'good', icon: '★', text: `Cliente${novos.length > 1 ? 's' : ''} novo${novos.length > 1 ? 's' : ''} no top 3: ${nomes}. Potencial para expandir relação.` });
+            out.push({
+                level: 'good',
+                icon:  ico('star', { size: 15, strokeWidth: 2 }),
+                text:  `Cliente${novos.length > 1 ? 's' : ''} novo${novos.length > 1 ? 's' : ''} no top 3: ${nomes}.`,
+            });
         }
     }
 
-    // 7. NOVO: Ferramenta inactiva — esteve nos últimos 3 meses mas este não
+    // 7. Ferramenta inactiva (esteve em ≥2 dos 3 meses anteriores e 0 neste)
     if (snapAnt && snapAnt2 && snapAnt3) {
-        const recentes = [snapAnt, snapAnt2, snapAnt3];
-        const aparecia = new Map(); // nome → quantos meses apareceu
-        recentes.forEach(s => {
-            (s.topFerr || []).forEach(t => {
-                aparecia.set(t.nome, (aparecia.get(t.nome) || 0) + 1);
-            });
+        const aparecia = new Map();
+        [snapAnt, snapAnt2, snapAnt3].forEach(s => {
+            (s.topFerr || []).forEach(t => aparecia.set(t.nome, (aparecia.get(t.nome) || 0) + 1));
         });
-        const atuais = new Set((snap.topFerr || []).map(t => t.nome));
-        // Ferramentas que apareceram em ≥2 dos 3 meses anteriores mas NÃO este mês
-        const inactivas = [...aparecia.entries()]
-            .filter(([nome, count]) => count >= 2 && !atuais.has(nome))
-            .map(([nome]) => nome);
-        if (inactivas.length > 0) {
+        const atuais    = new Set((snap.topFerr || []).map(t => t.nome));
+        const inactivas = [...aparecia.entries()].filter(([n, c]) => c >= 2 && !atuais.has(n)).map(([n]) => n);
+        if (inactivas.length) {
             const nomes = inactivas.slice(0, 2).map(n => `<b>${escapeHtml(n)}</b>`).join(', ');
             const extra = inactivas.length > 2 ? ` e mais ${inactivas.length - 2}` : '';
-            out.push({ level: 'info', icon: '○', text: `Ferramenta${inactivas.length > 1 ? 's' : ''} sem requisições este período: ${nomes}${extra}. Verifica se está acessível ou se pode ser libertada.` });
+            out.push({
+                level: 'info',
+                icon:  ico('wrench', { size: 15, strokeWidth: 2 }),
+                text:  `Ferramenta${inactivas.length > 1 ? 's' : ''} sem requisições este período: ${nomes}${extra}.`,
+            });
         }
     }
 
-    // 8. NOVO: Pico de uma referência específica — top 1 deste período não estava no top 5 há 2 meses
+    // 8. Nova referência em 1.º lugar
     if (snap.top5?.length && snapAnt?.top5?.length && snapAnt2?.top5?.length) {
-        const top1Atual = snap.top5[0];
+        const top1Atual      = snap.top5[0];
         const codsAnteriores = new Set([
             ...snapAnt.top5.map(r => (r.codigo || '').toUpperCase()),
             ...snapAnt2.top5.map(r => (r.codigo || '').toUpperCase()),
         ]);
         if (!codsAnteriores.has((top1Atual.codigo || '').toUpperCase())) {
-            const unidade = top1Atual.unidade && top1Atual.unidade !== 'un' ? top1Atual.unidade : 'un';
-            out.push({ level: 'alert', icon: '✦', text: `Nova referência em 1º lugar: <b>${escapeHtml(top1Atual.codigo)} — ${escapeHtml(top1Atual.nome || '')}</b> (${top1Atual.qty} ${unidade}). Não aparecia no top 5 dos 2 meses anteriores.` });
+            const un = top1Atual.unidade && top1Atual.unidade !== 'un' ? top1Atual.unidade : 'un';
+            out.push({
+                level: 'alert',
+                icon:  ico('trending-up', { size: 15, strokeWidth: 2.2 }),
+                text:  `Nova referência em 1.º lugar: <b>${escapeHtml(top1Atual.codigo)} — ${escapeHtml(top1Atual.nome || '')}</b> (${top1Atual.qty} ${escapeHtml(un)}).`,
+            });
         }
     }
 
-    // 9. NOVO: Saldo negativo — stock zero a crescer vs mês anterior
+    // 9. Artigos a zero a crescer vs mês anterior
     if (snapAnt && typeof snapAnt.stockZero === 'number' && typeof snap.stockZero === 'number') {
         const diff = snap.stockZero - snapAnt.stockZero;
         if (diff >= 3) {
-            out.push({ level: 'warn', icon: '◎', text: `Produtos a zero aumentaram em <b>+${diff}</b> (${snapAnt.stockZero} → ${snap.stockZero}). Pode valer a pena uma ronda de encomendas.` });
+            out.push({
+                level: 'warn',
+                icon:  ico('box', { size: 15, strokeWidth: 2 }),
+                text:  `Artigos sem stock aumentaram em <b>+${diff}</b> (${snapAnt.stockZero} → ${snap.stockZero}).`,
+            });
         }
     }
 
-    // 10. NOVO: Padrão saudável — feedback positivo quando tudo corre bem
+    // 10. Feedback positivo se tudo estiver estável
     if (out.length === 0 && snap.totalPats > 0) {
-        out.push({ level: 'good', icon: '✓', text: `Período estável: sem alertas automáticos. <b>${snap.totalPats}</b> PATs processadas, duração média de <b>${snap.duracaoMedia ?? '—'} dias</b>.` });
+        out.push({
+            level: 'good',
+            icon:  ico('check-circle', { size: 15, strokeWidth: 2 }),
+            text:  `Período estável: sem alertas automáticos. <b>${snap.totalPats}</b> PATs processadas, duração média de <b>${snap.duracaoMedia ?? '—'} dias</b>.`,
+        });
     }
 
     return out;
 }
 
-// ── Filtro de range (mes / 30 / 14 / 7) ───────────────────────────────────
-let _relRange = 'mes';
-function relSetRange(range) {
-    _relRange = range;
-    document.querySelectorAll('.relx-range-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.range === range);
-    });
-    renderRelatorio();
-}
+// ── Exportar relatório para Excel (.xlsx) ─────────────────────────────────
+async function exportRelatorioExcel() {
+    if (!requireManagerAccess()) return;
+    const snap = _relLastSnap;
+    if (!snap) { showToast('Nenhum relatório carregado para exportar', 'error'); return; }
 
+    const btn = $id('rel-export-btn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'A exportar…'; }
 
-// ── Limpeza de instâncias Chart.js ────────────────────────────────────────
-// Chamada quando o utilizador sai do tab Relatório. Evita leak de memória
-// e garante estado limpo ao voltar (especialmente se o zoom do browser mudou).
-function _relDestroyCharts() {
-    if (_relDonutChart) {
-        try { _relDonutChart.destroy(); } catch(_e) {}
-        _relDonutChart = null;
+    try {
+        await loadXlsx();
+        const wb = XLSX.utils.book_new();
+        const closed = (snap.levPrazo || 0) + (snap.levAtraso || 0);
+        const taxa   = snap.totalPats > 0 ? `${Math.round((closed / snap.totalPats) * 100)}%` : '0%';
+        const spt    = snap.saidasPorTipo || {};
+
+        // 1. Resumo
+        const resumoRows = [
+            ['Relatório Operacional — Gestão Armazém'],
+            ['Período', snap.periodoLabel || snap.mes],
+            ['Gerado em', new Date().toLocaleString('pt-PT')],
+            [],
+            ['Métrica', 'Valor'],
+            ['PATs criadas no período',      snap.totalPats || 0],
+            ['PATs levantadas no período',   snap.levantadas || 0],
+            ['Levantadas no prazo',          snap.levPrazo || 0],
+            [`Levantadas em atraso (≥${_REL_PAT_URGENTE_DIAS}d)`, snap.levAtraso || 0],
+            ['Pendentes normais',            snap.pendNormais || 0],
+            ['Pendentes urgentes',           snap.pendUrgentes || 0],
+            ['Taxa de conclusão',            taxa],
+            ['Duração média de levantamento (dias)', snap.duracaoMedia ?? '—'],
+            ['Idade média pendentes (dias)', snap.idadeMediaPendentes ?? '—'],
+            ['Guias Técnicas separadas',     snap.guiasCount || 0],
+            ['Saídas totais (unidades)',     snap.totalSaidas || 0],
+            ['  · via Guias',                spt.saida_guia || 0],
+            ['  · via PATs',                 spt.saida_pat || 0],
+            ['  · Manuais',                  spt.saida_manual || 0],
+            ['  · Inventário',               spt.saida_inventario || 0],
+            ['  · Remoções',                 spt.remocao || 0],
+            ['Artigos actualmente sem stock', snap.stockZero ?? '—'],
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumoRows), 'Resumo');
+
+        // 2. Top Saídas por origem
+        const saidasRows = [['Origem', 'Referência', 'Designação', 'Quantidade', 'Unidade']];
+        const tpt = snap.topPorTipo || {};
+        [
+            ['Todas',      tpt.todas      || snap.top5 || []],
+            ['Guias',      tpt.guia       || []],
+            ['PATs',       tpt.pat        || []],
+            ['Manuais',    tpt.manual     || []],
+            ['Inventário', tpt.inventario || []],
+        ].forEach(([orig, arr]) => {
+            arr.forEach(r => saidasRows.push([orig, r.codigo || '', r.nome || '', r.qty || 0, r.unidade || 'un']));
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(saidasRows), 'Top Saídas');
+
+        // 3. Rutura & Reposição
+        const rutRows = [['Referência', 'Designação', 'Saídas no período', 'Unidade', 'Stock atual']];
+        (snap.topEsgotados || []).forEach(r => rutRows.push([r.codigo || '', r.nome || '', r.qty || 0, r.unidade || 'un', 0]));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rutRows), 'Rutura');
+
+        // 4. Ferramentas
+        const ferrRows = [['Ferramenta', 'Dias fora', '% do período', 'Requisições']];
+        const reqMap   = new Map((snap.topFerr || []).map(f => [f.nome, f.count]));
+        const seenFerr = new Set();
+        (snap.topFerrDias || []).forEach(f => {
+            seenFerr.add(f.nome);
+            const pct = Math.min(100, Math.round((f.dias / Math.max(1, snap.diasPeriodo || 30)) * 100));
+            ferrRows.push([f.nome, f.dias, `${pct}%`, reqMap.get(f.nome) || 0]);
+        });
+        (snap.topFerr || []).forEach(f => {
+            if (!seenFerr.has(f.nome)) ferrRows.push([f.nome, 0, '0%', f.count]);
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ferrRows), 'Ferramentas');
+
+        // 5. Clientes
+        const cliRows = [['Estabelecimento', 'Total PATs', 'Levantadas', 'Pendentes']];
+        (snap.topClientes || []).forEach(c => cliRows.push([c.nome || '', c.total || 0, c.levantadas ?? '', c.pendentes ?? '']));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cliRows), 'Clientes');
+
+        // 6. Técnicos
+        const tecRows = [['Técnico', 'PATs levantadas', 'Guias separadas', 'Total atividade']];
+        (snap.topTecnicos || []).forEach(t => tecRows.push([t.nome || '', t.pats || 0, t.guias || 0, t.total || 0]));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tecRows), 'Técnicos');
+
+        const safePeriod = String(snap.mes || 'relatorio').replace(/[^a-z0-9_-]/gi, '');
+        XLSX.writeFile(wb, `gestao-armazem-relatorio-${safePeriod}.xlsx`);
+        showToast('Relatório exportado para Excel');
+    } catch (e) {
+        console.error('[Relatório] erro exportação Excel:', e);
+        showToast('Erro ao exportar Excel', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
     }
 }
 
-// ── Contador animado ──────────────────────────────────────────────────────
-// prefix: opcional, prepended ao número (e.g. "~" quando o valor é aproximado)
-function _relAnimCount(elId, target, dur = 800, prefix = '') {
-    const el = $id(elId);
-    if (!el || target == null) return;
-    if (target === 0) { el.textContent = prefix + '0'; return; }
-    const start = performance.now();
-    const step  = ts => {
-        const p    = Math.min((ts - start) / dur, 1);
-        const ease = 1 - Math.pow(1 - p, 4);
-        el.textContent = prefix + Math.round(target * ease);
-        if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+// ── Limpeza de instâncias Chart.js ────────────────────────────────────────
+function _relDestroyCharts() {
+    if (_relDonutChart) {
+        try { _relDonutChart.destroy(); } catch (_e) {}
+        _relDonutChart = null;
+    }
 }
-
-
-

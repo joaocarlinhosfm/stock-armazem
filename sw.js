@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SERVICE WORKER — Hiperfrio v6.91
+// SERVICE WORKER — Hiperfrio v6.96
 // Estratégia: network-first para app assets, cache-first para libs imutáveis.
 // Pré-cache de app shell garante que a PWA arranca offline no primeiro uso
 // após instalação (antes disto, abrir offline no primeiro boot deixava ecrã branco).
 // ─────────────────────────────────────────────────────────────────────────────
-const SW_VERSION = 'hiperfrio-v6.91';
+const SW_VERSION = 'hiperfrio-v6.96';
 
 // Ficheiro partilhado pendente (Web Share Target). Em memória do SW, expira em 60s
 // para evitar servir um ficheiro stale de uma partilha antiga.
@@ -27,27 +27,28 @@ const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './base.css?v=6.91',
-    './stock.css?v=6.91',
-    './operacoes.css?v=6.91',
-    './icons.js?v=6.91',
-    './utils.js?v=6.91',
-    './auth.js?v=6.91',
-    './reports.js?v=6.91',
-    './stock.js?v=6.91',
-    './stockimport.js?v=6.91',
-    './backup.js?v=6.91',
-    './tools.js?v=6.91',
-    './settings.js?v=6.91',
-    './clientes.js?v=6.91',
-    './pat-map.js?v=6.91',
-    './pats.js?v=6.91',
-    './guias.js?v=6.91',
-    './encomendas.js?v=6.91',
-    './inventory.js?v=6.91',
-    './notas.js?v=6.91',
-    './dashboard.js?v=6.91',
-    './app.js?v=6.91',
+    './base.css?v=6.96',
+    './stock.css?v=6.96',
+    './operacoes.css?v=6.96',
+    './relatorios.css?v=6.96',
+    './icons.js?v=6.96',
+    './utils.js?v=6.96',
+    './auth.js?v=6.96',
+    './reports.js?v=6.96',
+    './stock.js?v=6.96',
+    './stockimport.js?v=6.96',
+    './backup.js?v=6.96',
+    './tools.js?v=6.96',
+    './settings.js?v=6.96',
+    './clientes.js?v=6.96',
+    './pat-map.js?v=6.96',
+    './pats.js?v=6.96',
+    './guias.js?v=6.96',
+    './encomendas.js?v=6.96',
+    './inventory.js?v=6.96',
+    './notas.js?v=6.96',
+    './dashboard.js?v=6.96',
+    './app.js?v=6.96',
     './icon-192.png',
     './icon-512.png',
 ];
@@ -132,6 +133,7 @@ self.addEventListener('fetch', e => {
 
     // Nunca interceptar Firebase, Google, APIs externas — deixar o browser passar
     if (url.includes('firebasedatabase.app')) return;
+    if (url.includes('firebaseio.com')) return;
     if (url.includes('googleapis.com')) return;
     if (url.includes('unpkg.com')) return;
     if (url.includes('tessdata.projectnaptha.com')) return;

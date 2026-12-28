@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// stock.js — Gestão Armazém v6.91
+// stock.js — Gestão Armazém v6.96
 // Gestão de stock: cards limpos (mobile + desktop) sem botões +/-,
 // abertura do produto para consulta/edição, filtros rápidos, pesquisa sem
 // acentos e multi-palavra, ordenação, gravação atómica (para PATs/Encomendas)
@@ -71,15 +71,6 @@ function setStockFilter(filter) {
     renderList(window._searchInputEl?.value || '', false);
 }
 
-function filterZeroStock() {
-    setStockFilter('zero');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function clearZeroFilter() {
-    setStockFilter('all');
-}
-
 function getSortedEntries(entries) {
     const copy = [...entries];
     switch (_stockSort) {
@@ -126,7 +117,7 @@ function _saveZoneToHistory(zona) {
     const hist = _loadZoneHistory();
     const updated = [zona, ...hist.filter(z => z !== zona)].slice(0, 8);
     try { localStorage.setItem(ZONE_HISTORY_KEY, JSON.stringify(updated)); }
-    catch(_e) {}
+    catch(e) { console.warn('[Stock] falha a guardar histórico de zonas:', e?.message); }
     _refreshZoneDatalist();
 }
 function _refreshZoneDatalist() {
@@ -165,12 +156,27 @@ function clearSearch() {
     if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input')); inp.focus(); }
 }
 
+// ── Pré-indexação de pesquisa (evita normalize('NFD') por tecla em 1000+ artigos) ──
+function _indexStockItem(item) {
+    if (!item || typeof item !== 'object') return '';
+    const key = _normStockText(
+        `${item.codigo || ''} ${item.nome || ''} ${item.localizacao || ''} ${item.notas || ''}`
+    );
+    Object.defineProperty(item, '_q', { value: key, writable: true, configurable: true, enumerable: false });
+    return key;
+}
+
+function _indexStockMap(data) {
+    if (!data || typeof data !== 'object') return;
+    for (const k in data) {
+        if (Object.prototype.hasOwnProperty.call(data, k)) _indexStockItem(data[k]);
+    }
+}
+
 // ── Filtragem (texto sem acentos/multi-palavra + estado) ────────────────────
 function _itemMatchesQuery(item, tokens) {
     if (!tokens.length) return true;
-    const hay = _normStockText(
-        `${item.codigo || ''} ${item.nome || ''} ${item.localizacao || ''} ${item.notas || ''}`
-    );
+    const hay = typeof item._q === 'string' ? item._q : _indexStockItem(item);
     return tokens.every(tok => hay.includes(tok));
 }
 
@@ -188,13 +194,18 @@ function _stockDesktopActive() {
     return window.innerWidth >= 768;
 }
 
-// Actualiza os contadores das pills de filtro e os KPIs desktop em tempo real
+// Actualiza os contadores das pills de filtro e os KPIs desktop em passagem única O(N)
 function _updateStockFilterCounts(data) {
-    const items   = Object.values(data || {});
-    const total   = items.length;
-    const zero    = items.filter(i => (Number(i.quantidade) || 0) === 0).length;
+    let total = 0, zero = 0, noLocal = 0;
+    for (const k in data) {
+        if (!Object.prototype.hasOwnProperty.call(data, k)) continue;
+        const it = data[k];
+        if (!it) continue;
+        total++;
+        if ((Number(it.quantidade) || 0) === 0) zero++;
+        if (!(it.localizacao || '').trim()) noLocal++;
+    }
     const inStock = total - zero;
-    const noLocal = items.filter(i => !(i.localizacao || '').trim()).length;
 
     const setTxt = (id, v) => { const e = $id(id); if (e) e.textContent = v; };
     setTxt('sf-n-all',     total);
@@ -212,49 +223,18 @@ function _updateStockFilterCounts(data) {
         btn.classList.toggle('active', btn.dataset.filter === _stockFilter);
     });
 
-    const kpiTotal = $id('sdh-kpi-total');
-    if (kpiTotal) kpiTotal.textContent = total.toLocaleString('pt-PT');
-    const kpiZero = $id('sdh-kpi-zero');
-    if (kpiZero) {
-        kpiZero.textContent = zero;
-        kpiZero.className   = 'sdh-kpi-val ' + (zero > 0 ? 'sdh-kpi-red' : 'sdh-kpi-green');
-    }
-    $id('sdh-kpi-btn-all')?.classList.toggle('active', _stockFilter === 'all');
-    $id('sdh-kpi-btn-zero')?.classList.toggle('active', _stockFilter === 'zero');
+    return { total, zero, inStock, noLocal };
 }
 
-// ── Header Desktop ──────────────────────────────────────────────────────────
-function _renderDesktopHeader(data) {
-    const items    = Object.values(data || {});
-    const total    = items.length;
-    const semStock = items.filter(i => (Number(i.quantidade) || 0) === 0).length;
-
-    let hdr = $id('stock-desktop-hdr');
-    if (!hdr) {
-        hdr = $el('div', { className: 'sdh' });
-        hdr.id = 'stock-desktop-hdr';
-        const viewSearch = $id('view-search');
-        const firstChild = viewSearch?.firstElementChild;
-        if (viewSearch && firstChild) viewSearch.insertBefore(hdr, firstChild);
-    }
-
-    hdr.innerHTML = `
-        <div class="sdh-top">
-            <div class="sdh-meta">
-                <h1 class="sdh-title">Catálogo de Produtos</h1>
-                <p class="sdh-sub">Gestão de stock em tempo real · ${new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-            </div>
-            <div class="sdh-kpis">
-                <button type="button" id="sdh-kpi-btn-all" class="sdh-kpi${_stockFilter === 'all' ? ' active' : ''}" onclick="setStockFilter('all')">
-                    <span class="sdh-kpi-label">Total artigos</span>
-                    <span class="sdh-kpi-val" id="sdh-kpi-total">${total.toLocaleString('pt-PT')}</span>
-                </button>
-                <button type="button" id="sdh-kpi-btn-zero" class="sdh-kpi sdh-kpi-warn${_stockFilter === 'zero' ? ' active' : ''}" onclick="setStockFilter(_stockFilter === 'zero' ? 'all' : 'zero')">
-                    <span class="sdh-kpi-label">Sem stock</span>
-                    <span class="sdh-kpi-val ${semStock > 0 ? 'sdh-kpi-red' : 'sdh-kpi-green'}" id="sdh-kpi-zero">${semStock}</span>
-                </button>
-            </div>
-        </div>`;
+// ── Header Desktop (título único; filtros e contadores ficam na barra logo abaixo) ──
+function _renderDesktopHeader() {
+    if ($id('stock-desktop-hdr')) return;
+    const hdr = $el('div', { className: 'sdh' });
+    hdr.id = 'stock-desktop-hdr';
+    hdr.innerHTML = `<div class="sdh-top"><h1 class="sdh-title">Stock</h1></div>`;
+    const viewSearch = $id('view-search');
+    const firstChild = viewSearch?.firstElementChild;
+    if (viewSearch && firstChild) viewSearch.insertBefore(hdr, firstChild);
 }
 
 // ── Card Desktop (limpo, clicável para abrir/editar, sem botões +/-) ───────
@@ -271,13 +251,6 @@ function _buildDesktopCard(id, item) {
     });
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
-    card.onclick  = () => openProductDetail(id, cache.stock.data?.[id] || item);
-    card.onkeydown = e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openProductDetail(id, cache.stock.data?.[id] || item);
-        }
-    };
 
     // ── Cabeçalho: ref chip + badge + nome + nota manual | miniatura ──────
     const hdr  = $el('div', { className: 'sdc-hdr' });
@@ -317,9 +290,6 @@ function _buildDesktopCard(id, item) {
         imgThumb.setAttribute('role', 'button');
         imgThumb.tabIndex = 0;
         imgThumb.title    = 'Ver imagem maior';
-        const _openImg = e => { e.stopPropagation(); openImageViewer(item.imgUrl, item.nome, item.codigo); };
-        imgThumb.addEventListener('click', _openImg);
-        imgThumb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _openImg(e); } });
         hdr.appendChild(imgThumb);
     }
 
@@ -477,9 +447,9 @@ async function renderList(filter = '', forceFetch = false) {
 
     const isDesktop = _stockDesktopActive();
 
-    // ── Vista Desktop (>= 768px) ──────────────────────────────────────────
+    // ── Vista Desktop (>= 768px) — paginado em lotes para manter <50ms/frame ──
     if (isDesktop) {
-        _renderDesktopHeader(data);
+        _renderDesktopHeader();
         listEl.className = 'stock-grid';
         listEl.innerHTML = '';
 
@@ -493,11 +463,16 @@ async function renderList(filter = '', forceFetch = false) {
             return;
         }
 
+        const DESKTOP_PAGE_SIZE = 100;
+        const shownD            = matched.slice(0, DESKTOP_PAGE_SIZE);
+        _stockDeferredEntries   = matched.slice(DESKTOP_PAGE_SIZE);
+
         const fragD = document.createDocumentFragment();
-        for (const [id, item] of matched) {
+        for (const [id, item] of shownD) {
             fragD.appendChild(_buildDesktopCard(id, item));
         }
         listEl.appendChild(fragD);
+        _renderLoadMoreBtn(listEl, true);
         return;
     }
 
@@ -537,7 +512,7 @@ async function renderList(filter = '', forceFetch = false) {
         frag.appendChild(_buildStockCardMobile(id, item));
     }
     listEl.appendChild(frag);
-    _renderLoadMoreBtn(listEl);
+    _renderLoadMoreBtn(listEl, false);
 }
 
 function _buildEmptyStockState(hasActiveFilter) {
@@ -560,10 +535,10 @@ function resetStockFilters() {
     renderList('', false);
 }
 
-function _renderLoadMoreBtn(listEl) {
+function _renderLoadMoreBtn(listEl, isDesktop = false) {
     $id('load-more-btn')?.remove();
     if (_stockDeferredEntries.length === 0) return;
-    const PAGE_SIZE = 80;
+    const PAGE_SIZE = isDesktop ? 100 : 80;
     const n   = _stockDeferredEntries.length;
     const btn = $el('button', { type: 'button', className: 'btn-load-more' });
     btn.id          = 'load-more-btn';
@@ -571,12 +546,13 @@ function _renderLoadMoreBtn(listEl) {
     btn.onclick     = () => {
         const batch = _stockDeferredEntries.splice(0, PAGE_SIZE);
         const frag  = document.createDocumentFragment();
+        const builder = isDesktop ? _buildDesktopCard : _buildStockCardMobile;
         for (const [id, item] of batch) {
-            frag.appendChild(_buildStockCardMobile(id, item));
+            frag.appendChild(builder(id, item));
         }
         btn.remove();
         listEl.appendChild(frag);
-        _renderLoadMoreBtn(listEl);
+        _renderLoadMoreBtn(listEl, isDesktop);
     };
     listEl.appendChild(btn);
 }
@@ -596,7 +572,7 @@ async function _readServerStockQty(id, fallbackQty = 0) {
     if (!navigator.onLine) return fallbackQty;
     try {
         const url = await authUrl(`${BASE_URL}/stock/${id}/quantidade.json`);
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 12000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const qty    = await res.json();
         const parsed = typeof qty === 'number' ? qty : parseFloat(qty);
@@ -627,7 +603,7 @@ async function _stSavedQty(res, id, fallback) {
     try {
         const j = await res.clone().json();
         if (j && typeof j.quantidade === 'number' && Number.isFinite(j.quantidade)) return j.quantidade;
-    } catch (_) {}
+    } catch (e) { console.warn('[Stock] parse resposta PATCH falhou:', e?.message); }
     return await _readServerStockQty(id, fallback);
 }
 
@@ -668,14 +644,23 @@ let _swipeDragging = false;
 let _swipeMeta     = null; // { id, item }
 let _swipeIntent   = null; // 'horizontal' | 'vertical' | null
 
-document.addEventListener('mousemove', e => {
+function _onDocSwipeMouseMove(e) {
     if (!_swipeDragging) return;
     _onSwipeMove(e.clientX, e.clientY);
-});
-document.addEventListener('mouseup', () => {
+}
+function _onDocSwipeMouseUp() {
+    _detachSwipeMouseListeners();
     if (!_swipeDragging) return;
     _onSwipeEnd();
-});
+}
+function _attachSwipeMouseListeners() {
+    document.addEventListener('mousemove', _onDocSwipeMouseMove);
+    document.addEventListener('mouseup',   _onDocSwipeMouseUp);
+}
+function _detachSwipeMouseListeners() {
+    document.removeEventListener('mousemove', _onDocSwipeMouseMove);
+    document.removeEventListener('mouseup',   _onDocSwipeMouseUp);
+}
 
 let _stockDelegationReady = false;
 function _ensureStockListDelegation() {
@@ -694,7 +679,30 @@ function _ensureStockListDelegation() {
         return { wrapper, card, id, item };
     }
 
+    function _resolveDesktopCtx(target) {
+        const wrapper = target.closest('.sdc-wrapper[data-id]');
+        if (!wrapper) return null;
+        const id   = wrapper.dataset.id;
+        const item = cache.stock.data?.[id];
+        return item ? { id, item } : null;
+    }
+
     listEl.addEventListener('click', e => {
+        // Miniatura desktop → lightbox directo (delegado)
+        const dThumb = e.target.closest('.sdc-img-thumb');
+        if (dThumb) {
+            e.stopPropagation();
+            const dCtx = _resolveDesktopCtx(dThumb);
+            if (dCtx?.item?.imgUrl) openImageViewer(dCtx.item.imgUrl, dCtx.item.nome, dCtx.item.codigo);
+            return;
+        }
+        // Card desktop → detalhe do produto (delegado)
+        const dCard = e.target.closest('.sdc');
+        if (dCard) {
+            const dCtx = _resolveDesktopCtx(dCard);
+            if (dCtx) openProductDetail(dCtx.id, dCtx.item);
+            return;
+        }
         // Miniatura mobile → lightbox directo
         const thumb = e.target.closest('.mc-thumb');
         if (thumb) {
@@ -707,6 +715,24 @@ function _ensureStockListDelegation() {
         if (currentRole === 'worker') {
             const ctx = _resolveCtx(e.target);
             if (ctx) openProductDetail(ctx.id, ctx.item);
+        }
+    });
+
+    listEl.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const dThumb = e.target.closest('.sdc-img-thumb');
+        if (dThumb) {
+            e.preventDefault();
+            e.stopPropagation();
+            const dCtx = _resolveDesktopCtx(dThumb);
+            if (dCtx?.item?.imgUrl) openImageViewer(dCtx.item.imgUrl, dCtx.item.nome, dCtx.item.codigo);
+            return;
+        }
+        const dCard = e.target.closest('.sdc');
+        if (dCard) {
+            e.preventDefault();
+            const dCtx = _resolveDesktopCtx(dCard);
+            if (dCtx) openProductDetail(dCtx.id, dCtx.item);
         }
     });
 
@@ -735,12 +761,11 @@ function _ensureStockListDelegation() {
         if (e.target.closest('.mc-thumb')) return;
         const ctx = _resolveCtx(e.target);
         if (!ctx || !ctx.card) return;
+        _attachSwipeMouseListeners();
         _onSwipeStart(ctx.card, ctx.wrapper, ctx.id, ctx.item, e.clientX, e.clientY);
         e.preventDefault();
     });
 }
-
-function attachSwipe(_card, _wrapper, _id, _item) { /* noop — tratado por delegation */ }
 
 function _onSwipeStart(card, wrapper, id, item, x, y = 0) {
     _swipeCard     = card;

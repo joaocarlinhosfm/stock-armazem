@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// pats.js — Gestão Armazém v6.82
+// pats.js — Gestão Armazém v6.96
 // Pedidos PAT (/pedidos): listagem Pendentes/Histórico, cards desktop e mobile,
 // criação/edição, gestão de referências, levantamento individual/em lote com
 // pré-visualização e abate atómico ao stock, e retenção automática de 6 meses.
@@ -7,7 +7,7 @@
 // DEPENDÊNCIAS:
 //   utils.js    — BASE_URL, $id, $el, escapeHtml, showToast, fmtQty,
 //                 modalOpen, modalClose, focusModal, _calcDias, _debounce,
-//                 SVG_EDIT, SVG_DEL, SVG_CHECK, SVG_ARROW, SVG_INFO,
+//                 SVG_EDIT, SVG_DEL, SVG_CHECK, SVG_ARROW,
 //                 SVG_USER, SVG_CAL, SVG_MAP
 //   auth.js     — authUrl
 //   reports.js  — registarMovimento, _relSalvarPatAntesDeApagar,
@@ -38,7 +38,7 @@ async function _fetchPats(force = false) {
     if (!force && _patCache.data && now - _patCache.lastFetch < 120000) return _patCache.data;
     try {
         const url = await authUrl(`${BASE_URL}/pedidos.json`);
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) throw new Error(res.status);
         _patCache.data = await res.json() || {};
         _patCache.lastFetch = now;
@@ -66,20 +66,26 @@ async function _autoLimparHistorico() {
         mesesAfectados.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
     }
 
-    // Um snapshot por mês afectado — PATs ainda estão na cache e Firebase
-    for (const mesKey of mesesAfectados) {
-        try {
-            await _relSalvarSnapshotSePreciso(mesKey);
-        } catch(e) {
-            console.warn('[Histórico] falha snapshot antes de apagar:', mesKey, e?.message);
-        }
-    }
+    // Um snapshot por mês afectado (em paralelo) — PATs ainda estão na cache e Firebase
+    await Promise.allSettled([...mesesAfectados].map(mesKey =>
+        _relSalvarSnapshotSePreciso(mesKey).catch(e =>
+            console.warn('[Histórico] falha snapshot antes de apagar:', mesKey, e?.message)
+        )
+    ));
 
-    // Agora sim, apagar todas as PATs em batch
-    for (const [id] of expirados) {
-        await apiFetch(`${BASE_URL}/pedidos/${id}.json`, { method: 'DELETE' })
-            .catch(e => console.warn('[Histórico] falha auto-limpeza:', id, e?.message));
-        delete _patCache.data[id];
+    // Apagar todas as PATs expiradas num único PATCH multi-caminho (fallback paralelo se bloqueado)
+    const delUpdates = {};
+    expirados.forEach(([id]) => { delUpdates[id] = null; });
+    try {
+        await apiFetch(`${BASE_URL}/pedidos.json`, { method: 'PATCH', body: JSON.stringify(delUpdates) });
+        expirados.forEach(([id]) => { delete _patCache.data[id]; });
+    } catch (e) {
+        console.warn('[Histórico] batch PATCH falhou, fallback DELETE paralelo:', e?.message);
+        await Promise.allSettled(expirados.map(([id]) =>
+            apiFetch(`${BASE_URL}/pedidos/${id}.json`, { method: 'DELETE' })
+                .then(() => { delete _patCache.data[id]; })
+                .catch(err => console.warn('[Histórico] falha auto-limpeza:', id, err?.message))
+        ));
     }
 }
 
@@ -216,7 +222,7 @@ async function renderPats() {
                 </div>
                 <div class="pat-kpi-pill">
                     <div class="pat-kpi-label">Atrasados</div>
-                    <div class="pat-kpi-val${urgentes > 0 ? ' danger' : ''}">${String(urgentes).padStart(2,'0')}</div>
+                    <div class="pat-kpi-val${urgentes > 0 ? ' danger' : ''}">${urgentes}</div>
                 </div>
                 <div class="pat-kpi-lev" id="pat-kpi-lev-btn">
                     ${ico('users', { size: 13, strokeWidth: 2 })}
@@ -232,7 +238,7 @@ async function renderPats() {
             // ── Count bar desktop (mantém comportamento original) ──────────
             const countBar = $el('div', { className: 'pat-count-bar' });
             countBar.innerHTML = `<span class="pat-count-lbl">${entries.length} pedido${entries.length !== 1 ? 's' : ''} pendente${entries.length !== 1 ? 's' : ''}</span>`
-                + (urgentes > 0 ? `<span class="pat-count-badge">${urgentes} urgente${urgentes !== 1 ? 's' : ''} (+15 dias)</span>` : '');
+                + (urgentes > 0 ? `<span class="pat-count-badge">${urgentes} urgente${urgentes !== 1 ? 's' : ''} (+20 dias)</span>` : '');
             fragP.appendChild(countBar);
         }
 
@@ -263,10 +269,12 @@ async function renderPats() {
     sortedGroups.forEach(([func, items]) => {
         // Cabeçalho do grupo
         const header = $el('div', { className: 'pat-group-header' });
+        const safeAvatar = escapeHtml(func === '—' ? '?' : func[0].toUpperCase());
+        const safeFunc   = escapeHtml(func === '—' ? 'Sem funcionário' : func);
         header.innerHTML = `
             <div class="pat-group-info">
-                <span class="pat-group-avatar">${func === '—' ? '?' : func[0].toUpperCase()}</span>
-                <span class="pat-group-name">${func === '—' ? 'Sem funcionário' : func}</span>
+                <span class="pat-group-avatar">${safeAvatar}</span>
+                <span class="pat-group-name">${safeFunc}</span>
                 <span class="pat-group-count">${items.length}</span>
             </div>`;
         fragG.appendChild(header);
@@ -289,7 +297,6 @@ const _PAT_EDIT_SVG  = SVG_EDIT;
 const _PAT_DEL_SVG   = SVG_DEL;
 const _PAT_CHECK_SVG = SVG_CHECK;
 const _PAT_ARR_SVG   = SVG_ARROW;
-const _PAT_INFO_SVG  = SVG_INFO;
 
 // ── DESKTOP: layout flex row com accent, info, localização e acção ────────────
 function _buildPatCardDesktop(id, pat, tab, estabCount) {
@@ -400,7 +407,7 @@ function _buildPatCardDesktop(id, pat, tab, estabCount) {
     if (pat.localidade || pat.morada) {
         const locDiv = $el('div', { className: 'pat-card-loc' });
         locDiv.innerHTML = `<span class="pat-card-loc-label">Localização</span>
-                            <span class="pat-card-loc-val">${pat.localidade || pat.morada || ''}</span>`;
+                            <span class="pat-card-loc-val">${escapeHtml(pat.localidade || pat.morada || '')}</span>`;
         card.appendChild(locDiv);
     }
 
@@ -733,20 +740,28 @@ async function limparTabActual() {
         desc: 'Remove todas as PATs do histórico. Esta acção é irreversível.',
         onConfirm: async () => {
             try {
-                // Guardar snapshots de todos os meses afectados ANTES de apagar.
-                // Dedup por mês (local time — consistente com _mesRange/_calcDias).
+                // Guardar snapshots de todos os meses afectados em paralelo ANTES de apagar.
                 const mesesVistos = new Set();
                 for (const [, pat] of alvo) {
                     const d = new Date(pat.levantadoEm || pat.saidaEm || pat.criadoEm || Date.now());
-                    const mk = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-                    if (!mesesVistos.has(mk)) {
-                        mesesVistos.add(mk);
-                        await _relSalvarSnapshotSePreciso(mk);
-                    }
+                    mesesVistos.add(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
                 }
-                for (const [id] of alvo) {
-                    await apiFetch(`${BASE_URL}/pedidos/${id}.json`, { method: 'DELETE' });
-                    delete _patCache.data[id];
+                await Promise.allSettled([...mesesVistos].map(mk => _relSalvarSnapshotSePreciso(mk)));
+
+                // Um único PATCH multi-caminho (fallback paralelo em lotes de 10 se necessário)
+                const delUpdates = {};
+                alvo.forEach(([id]) => { delUpdates[id] = null; });
+                try {
+                    await apiFetch(`${BASE_URL}/pedidos.json`, { method: 'PATCH', body: JSON.stringify(delUpdates) });
+                    alvo.forEach(([id]) => { delete _patCache.data[id]; });
+                } catch (_ePatch) {
+                    for (let i = 0; i < alvo.length; i += 10) {
+                        const chunk = alvo.slice(i, i + 10);
+                        await Promise.all(chunk.map(async ([id]) => {
+                            await apiFetch(`${BASE_URL}/pedidos/${id}.json`, { method: 'DELETE' });
+                            delete _patCache.data[id];
+                        }));
+                    }
                 }
                 renderPats();
                 showToast(`${alvo.length} registo${alvo.length > 1 ? 's' : ''} removido${alvo.length > 1 ? 's' : ''}!`);
@@ -895,15 +910,24 @@ function _renderRefsChips() {
     el.innerHTML = '';
     _patRefsList.forEach(p => {
         const chip = $el('div', { className: 'pat-chip' + (p.id ? '' : ' pat-chip-orphan') });
-        chip.innerHTML = `
-            <div class="pat-chip-info">
-                <span class="pat-chip-code">${escapeHtml(p.codigo)}</span>
-                ${p.nome ? `<span class="pat-chip-name">${escapeHtml(p.nome)}</span>` : '<span class="pat-chip-name pat-chip-warn">sem ligação — não desconta</span>'}
-            </div>
-            <input type="number" class="pat-chip-qty" value="${p.quantidade||1}" min="1"
-                onchange="patRefsSetQty('${escapeHtml(p.codigo)}', this.value)"
-                oninput="patRefsSetQty('${escapeHtml(p.codigo)}', this.value)">
-            <button class="pat-chip-remove" onclick="patRefsRemove('${escapeHtml(p.codigo)}')">✕</button>`;
+        const info = $el('div', { className: 'pat-chip-info' });
+        info.appendChild($el('span', { className: 'pat-chip-code', textContent: p.codigo || '' }));
+        info.appendChild($el('span', {
+            className:   p.nome ? 'pat-chip-name' : 'pat-chip-name pat-chip-warn',
+            textContent: p.nome || 'sem ligação — não desconta',
+        }));
+
+        const qtyInp = $el('input', { type: 'number', className: 'pat-chip-qty', value: String(p.quantidade || 1), min: '1' });
+        qtyInp.addEventListener('input',  () => patRefsSetQty(p.codigo, qtyInp.value));
+        qtyInp.addEventListener('change', () => patRefsSetQty(p.codigo, qtyInp.value));
+
+        const remBtn = $el('button', { type: 'button', className: 'pat-chip-remove', textContent: '✕' });
+        remBtn.setAttribute('aria-label', 'Remover referência');
+        remBtn.addEventListener('click', () => patRefsRemove(p.codigo));
+
+        chip.appendChild(info);
+        chip.appendChild(qtyInp);
+        chip.appendChild(remBtn);
         el.appendChild(chip);
     });
 }
@@ -1104,13 +1128,20 @@ function patRemoveProduct(id) {
     _renderPatChips();
 }
 
+function _findPatChipQtyInput(id) {
+    const chips = document.querySelectorAll('#pat-product-chips .pat-chip');
+    for (const chip of chips) {
+        if (chip.dataset.id === String(id)) return chip.querySelector('.pat-chip-qty');
+    }
+    return null;
+}
+
 function patSetQty(id, val) {
     const prod = _patProducts.find(p => p.id === id);
     if (!prod) return;
-    const n = Math.max(1, parseInt(val) || 1);
+    const n = Math.max(1, parseInt(val, 10) || 1);
     prod.quantidade = n;
-    // Actualiza visualmente o input sem re-renderizar tudo
-    const inp = document.querySelector(`.pat-chip[data-id="${id}"] .pat-chip-qty`);
+    const inp = _findPatChipQtyInput(id);
     if (inp && inp !== document.activeElement) inp.value = n;
 }
 
@@ -1120,22 +1151,39 @@ function _renderPatChips() {
     _patProducts.forEach(p => {
         const chip = $el('div', { className: 'pat-chip' });
         chip.dataset.id = p.id;
-        chip.innerHTML = `
-            <div class="pat-chip-info">
-                <span class="pat-chip-code">${escapeHtml(p.codigo)}</span>
-                <span class="pat-chip-name">${escapeHtml(p.nome)}</span>
-            </div>
-            <div class="pat-chip-controls">
-                <span class="pat-chip-stock-label">Stock: ${p.stockDisponivel}</span>
-                <div class="pat-chip-qty-wrap">
-                    <button class="pat-chip-qty-btn" onmousedown="event.preventDefault()" onclick="patQtyStep('${p.id}',-1)">−</button>
-                    <input class="pat-chip-qty" type="number" min="1" value="${p.quantidade}"
-                        onchange="patSetQty('${p.id}',this.value)"
-                        onblur="patSetQty('${p.id}',this.value)">
-                    <button class="pat-chip-qty-btn" onmousedown="event.preventDefault()" onclick="patQtyStep('${p.id}',1)">+</button>
-                </div>
-                <button class="pat-chip-remove" onclick="patRemoveProduct('${p.id}')" aria-label="Remover">×</button>
-            </div>`;
+
+        const info = $el('div', { className: 'pat-chip-info' });
+        info.appendChild($el('span', { className: 'pat-chip-code', textContent: p.codigo || '' }));
+        info.appendChild($el('span', { className: 'pat-chip-name', textContent: p.nome || '' }));
+
+        const controls = $el('div', { className: 'pat-chip-controls' });
+        controls.appendChild($el('span', { className: 'pat-chip-stock-label', textContent: `Stock: ${p.stockDisponivel ?? 0}` }));
+
+        const qtyWrap = $el('div', { className: 'pat-chip-qty-wrap' });
+        const btnMinus = $el('button', { type: 'button', className: 'pat-chip-qty-btn', textContent: '−' });
+        btnMinus.addEventListener('mousedown', e => e.preventDefault());
+        btnMinus.addEventListener('click', () => patQtyStep(p.id, -1));
+
+        const qtyInp = $el('input', { type: 'number', className: 'pat-chip-qty', min: '1', value: String(p.quantidade || 1) });
+        qtyInp.addEventListener('change', () => patSetQty(p.id, qtyInp.value));
+        qtyInp.addEventListener('blur',   () => patSetQty(p.id, qtyInp.value));
+
+        const btnPlus = $el('button', { type: 'button', className: 'pat-chip-qty-btn', textContent: '+' });
+        btnPlus.addEventListener('mousedown', e => e.preventDefault());
+        btnPlus.addEventListener('click', () => patQtyStep(p.id, 1));
+
+        qtyWrap.appendChild(btnMinus);
+        qtyWrap.appendChild(qtyInp);
+        qtyWrap.appendChild(btnPlus);
+
+        const remBtn = $el('button', { type: 'button', className: 'pat-chip-remove', textContent: '×' });
+        remBtn.setAttribute('aria-label', 'Remover');
+        remBtn.addEventListener('click', () => patRemoveProduct(p.id));
+
+        controls.appendChild(qtyWrap);
+        controls.appendChild(remBtn);
+        chip.appendChild(info);
+        chip.appendChild(controls);
         el.appendChild(chip);
     });
 }
@@ -1144,7 +1192,7 @@ function patQtyStep(id, delta) {
     const prod = _patProducts.find(p => p.id === id);
     if (!prod) return;
     prod.quantidade = Math.max(1, (prod.quantidade || 1) + delta);
-    const inp = document.querySelector(`.pat-chip[data-id="${id}"] .pat-chip-qty`);
+    const inp = _findPatChipQtyInput(id);
     if (inp) inp.value = prod.quantidade;
 }
 
@@ -1202,7 +1250,7 @@ async function savePat() {
         if (navigator.onLine) {
             try {
                 const checkUrl = await authUrl(`${BASE_URL}/pedidos.json?orderBy="numero"&equalTo="${numero}"`);
-                const checkRes = await fetch(checkUrl);
+                const checkRes = await _fetchWithTimeout(checkUrl, {}, 12000);
                 if (checkRes.ok) {
                     const remote = await checkRes.json();
                     if (remote && typeof remote === 'object') {
@@ -1322,7 +1370,7 @@ function _patAggStock(ids) {
 // Pré-visualização para o modal de confirmação (stock fresco do servidor).
 async function _patLevantarPreview(ids) {
     if (!ids.some(id => (_patCache.data?.[id]?.produtos || []).length > 0)) return null;
-    if (navigator.onLine) { try { await fetchCollection('stock', true); } catch (_) {} }
+    if (navigator.onLine) { try { await fetchCollection('stock', true); } catch (e) { console.warn('[PAT] pré-leitura stock falhou:', e?.message); } }
     const { need, orphan } = _patAggStock(ids);
     const stock = cache.stock.data || {};
     const lines = Object.values(need).map(l => {

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// tools.js — Gestão Armazém v6.91
+// tools.js — Gestão Armazém v6.96
 // Ferramentas (com identificação destacada por nº único de 3 ou 4 dígitos),
 // histórico, funcionários, timeline e modais partilhados.
 // Carrega DEPOIS de reports.js e stock.js, ANTES de pats.js.
@@ -124,27 +124,18 @@ async function renderTools() {
     const alocCount  = entries.filter(([, t]) => t.status === 'alocada').length;
     const overCount  = entries.filter(([, t]) => isOverdueTool(t)).length;
 
-    const sub = $id('tools-header-sub');
-    if (sub) {
-        sub.textContent = `${totalCount} ferramenta${totalCount !== 1 ? 's' : ''} · ${alocCount} em campo`;
-    }
     const setTxt = (id, v) => { const e = $id(id); if (e) e.textContent = v; };
     setTxt('ts-total', totalCount);
     setTxt('ts-disp',  dispCount);
     setTxt('ts-aloc',  alocCount);
     setTxt('ts-over',  overCount);
 
-    // Se não há ferramentas em atraso, esconde o stat/pill de atraso (e se estava seleccionado, volta a 'all')
+    // Se não há ferramentas em atraso, esconde o filtro de atraso (e se estava seleccionado, volta a 'all')
     if (overCount === 0 && _toolsStatusFilter === 'overdue') _toolsStatusFilter = 'all';
     const overStat = document.querySelector('.tools-stat.ts-red');
     if (overStat) overStat.style.display = overCount > 0 ? '' : 'none';
-    const overFilterBtn = $id('tools-filter-overdue');
-    if (overFilterBtn) overFilterBtn.style.display = overCount > 0 ? '' : 'none';
 
-    // Sincronizar destaque nos filtros e nos stat chips clicáveis
-    document.querySelectorAll('.tools-filter-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === _toolsStatusFilter);
-    });
+    // Sincronizar destaque na barra única de filtros
     document.querySelectorAll('.tools-stat[data-filter]').forEach(stat => {
         stat.classList.toggle('active', stat.dataset.filter === _toolsStatusFilter);
     });
@@ -421,7 +412,7 @@ async function addToolHistoryEvent(toolId, acao, colaborador) {
         if (histCount >= HISTORY_MAX) {
             try {
                 const url = await authUrl(`${BASE_URL}/ferramentas/${toolId}/historico.json`);
-                const res = await fetch(url);
+                const res = await _fetchWithTimeout(url, {}, 15000);
                 if (res.ok) {
                     const data = await res.json();
                     if (data && Object.keys(data).length > HISTORY_MAX) {
@@ -449,7 +440,7 @@ async function openHistoryModal(toolId, toolName) {
             return;
         }
         const url  = await authUrl(`${BASE_URL}/ferramentas/${toolId}/historico.json`);
-        const res  = await fetch(url);
+        const res  = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         listEl.innerHTML = '';
@@ -749,10 +740,6 @@ function openDeleteModal(id, item) {
             if (typeof window._deleteProductCallback === 'function') window._deleteProductCallback(id, item);
         }
     });
-}
-function closeDeleteModal() {
-    pendingDeleteId = null;
-    closeConfirmModal();
 }
 
 // MODAL — editar produto (swipe right)

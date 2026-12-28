@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// dashboard.js — Gestão Armazém v6.91
+// dashboard.js — Gestão Armazém v6.96
 // Dashboard v4: snapshots diários (/dash-snapshots), KPIs, alertas, gráfico de
 // evolução a 14 dias, garrafas de gases refrigerantes e listas clicáveis.
 //
@@ -65,7 +65,7 @@ async function _pruneDashSnapshots() {
     if (lastPrune >= weekAgo) return;
     try {
         const url  = await authUrl(`${DASH_SNAP_URL}.json`);
-        const res  = await fetch(url);
+        const res  = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) return;
         const data = await res.json();
         if (!data) return;
@@ -120,7 +120,7 @@ async function _loadDashHistory() {
     const today = _dashToday();
     if (_dashHistory && _dashHistory.fetchedOn === today) return _dashHistory.rows;
     try {
-        const res  = await fetch(await authUrl(`${DASH_SNAP_URL}.json`));
+        const res  = await _fetchWithTimeout(await authUrl(`${DASH_SNAP_URL}.json`), {}, 15000);
         const data = res.ok ? await res.json() : null;
         const rows = Object.values(data || {}).filter(s => s && s.date).sort((a, b) => a.date < b.date ? -1 : 1);
         _dashHistory = { fetchedOn: today, rows };
@@ -318,40 +318,44 @@ function _dvAlertsCard(alerts) {
 function _dvChartBody(key) {
     const m   = _DV_METRICS.find(x => x.key === key) || _DV_METRICS[0];
     const pts = _dvLast?.series?.[m.key] || [];
-    if (pts.length < 2) {
-        return `<div class="dv4-empty dv4-empty-chart"><span>A recolher histórico — o gráfico aparece quando houver pelo menos 2 dias de dados (um registo por dia, ao abrir o Dashboard).</span></div>`;
+    if (pts.length === 0) {
+        return `<div class="dv4-empty dv4-empty-chart"><span>Sem dados registados neste período.</span></div>`;
     }
     const vals = pts.map(p => p.v), lo = Math.min(...vals), hi = Math.max(...vals);
     const first = vals[0], last = vals[vals.length - 1], diff = last - first;
     const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d), ts = (t1 - t0) || 1;
-    const dias = Math.max(1, Math.round(ts / 86400000));
+    const dias = pts.length > 1 ? Math.max(1, Math.round(ts / 86400000)) : 1;
 
     const W = 320, H = 130, L = 30, R = 10, T = 12, B = 24;
     const pad  = Math.ceil((hi - lo) * 0.2);
     let yMin = Math.max(0, lo - pad), yMax = hi + pad;
     if (yMax === yMin) yMax = yMin + 1;
-    const X = t => L + ((t - t0) / ts) * (W - L - R);
+    const X = (t, i) => pts.length === 1 ? (L + W - R) / 2 : L + ((t - t0) / ts) * (W - L - R);
     const Y = v => T + (1 - (v - yMin) / (yMax - yMin)) * (H - T - B);
-    const xy = pts.map(p => [X(Date.parse(p.d)), Y(p.v)]);
-    const line = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    const xy = pts.map((p, i) => [X(Date.parse(p.d), i), Y(p.v)]);
+    const line = pts.length > 1 ? xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ') : '';
     const mid = Math.round((yMin + yMax) / 2);
     const fmtD = s => s.slice(8, 10) + '/' + s.slice(5, 7);
     const grid = [yMax, mid, yMin].map(v => `<line class="dv4-ch-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>
         <text class="dv4-ch-ylab" x="${L - 6}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`).join('');
-    const dots = xy.map((p, i) => `<circle class="dv4-ch-dot${i === xy.length - 1 ? ' last' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === xy.length - 1 ? 3.6 : 2.2}"/>`).join('');
+    // Marcadores quadrados para leitura precisa (incluindo datasets de 1 ponto)
+    const dots = xy.map((p, i) => {
+        const sz = i === xy.length - 1 ? 6.5 : 4.4;
+        const half = sz / 2;
+        return `<rect class="dv4-ch-dot${i === xy.length - 1 ? ' last' : ''}" x="${(p[0] - half).toFixed(1)}" y="${(p[1] - half).toFixed(1)}" width="${sz}" height="${sz}" rx="1"/>`;
+    }).join('');
 
     const sgn = diff > 0 ? '+' : '';
-    const dCls = diff === 0 ? 'none' : (m.upBad ? (diff > 0 ? 'bad' : 'ok') : 'none');
-    const dTxt = diff === 0 ? 'Sem alteração' : `${sgn}${diff} em ${dias} ${_dvPl(dias, 'dia', 'dias')}`;
+    const dCls = pts.length < 2 || diff === 0 ? 'none' : (m.upBad ? (diff > 0 ? 'bad' : 'ok') : 'none');
+    const dTxt = pts.length < 2 ? '1.º registo' : (diff === 0 ? 'Sem alteração' : `${sgn}${diff} em ${dias} ${_dvPl(dias, 'dia', 'dias')}`);
 
     return `<div class="dv4-ch-sum"><span class="dv4-ch-now">${last}</span><span class="dv4-delta dv4-delta-${dCls}">${dTxt}</span></div>
         <svg class="dv4-chart dv4-tone-${m.tone}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(m.title)} nos últimos ${dias} dias">
             ${grid}
-            <path class="dv4-ch-area" d="${line} L${xy[xy.length - 1][0].toFixed(1)} ${H - B} L${xy[0][0].toFixed(1)} ${H - B} Z"/>
-            <path class="dv4-ch-line" d="${line}"/>
+            ${pts.length > 1 ? `<path class="dv4-ch-area" d="${line} L${xy[xy.length - 1][0].toFixed(1)} ${H - B} L${xy[0][0].toFixed(1)} ${H - B} Z"/><path class="dv4-ch-line" d="${line}"/>` : ''}
             ${dots}
-            <text class="dv4-ch-xlab" x="${L}" y="${H - 6}" text-anchor="start">${fmtD(pts[0].d)}</text>
-            <text class="dv4-ch-xlab" x="${W - R}" y="${H - 6}" text-anchor="end">hoje</text>
+            <text class="dv4-ch-xlab" x="${pts.length === 1 ? ((L + W - R) / 2).toFixed(1) : L}" y="${H - 6}" text-anchor="${pts.length === 1 ? 'middle' : 'start'}">${pts.length === 1 ? 'hoje' : fmtD(pts[0].d)}</text>
+            ${pts.length > 1 ? `<text class="dv4-ch-xlab" x="${W - R}" y="${H - 6}" text-anchor="end">hoje</text>` : ''}
         </svg>`;
 }
 
@@ -515,17 +519,13 @@ function _dvEncCard(c) {
 // ── Montagem ─────────────────────────────────────────────────────────────────
 
 function _dvHeader() {
-    const now  = new Date();
-    const hour = now.getHours();
-    const greeting = hour < 12 ? 'Bom dia' : hour < 19 ? 'Boa tarde' : 'Boa noite';
-    const name = localStorage.getItem('hiperfrio-displayname') || localStorage.getItem('hiperfrio-username') || '';
-    const hh = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    const now = new Date();
     const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
     const mo = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     return `<div class="dv4-head">
         <div>
-            <h2 class="dv4-hello">${escapeHtml(greeting)}${name ? ', ' + escapeHtml(name.split(' ')[0]) : ''}</h2>
-            <p class="dv4-date">${wd[now.getDay()]}, ${now.getDate()} ${mo[now.getMonth()]} · atualizado às ${hh}</p>
+            <h2 class="dv4-hello">Dashboard</h2>
+            <p class="dv4-date">${wd[now.getDay()]}, ${now.getDate()} ${mo[now.getMonth()]}</p>
         </div>
         <button type="button" class="dv4-refresh" id="dv4-refresh-btn" data-dv-act="refresh" title="Atualizar" aria-label="Atualizar dashboard">${_dvIco('refresh', 16)}</button>
     </div>`;
@@ -638,6 +638,7 @@ async function renderDashboard(force = false, fromBtn = false) {
             _fetchPats(force || !_patCache.data),
             loadEncomendas(),
             _loadDashHistory(),
+            (typeof fetchNotasRest === 'function' && (force || !_notasLoaded)) ? fetchNotasRest().catch(() => {}) : Promise.resolve(),
         ]);
         if (seq !== _dvSeq) return;        // entretanto houve outra chamada — essa é que desenha
 

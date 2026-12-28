@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// auth.js — Gestão Armazém v6.91
+// auth.js — Gestão Armazém v6.96
 // Fase 2 da modularização: autenticação, perfis e gestão de utilizadores.
 // Carrega DEPOIS de utils.js e ANTES de app.js.
 //
@@ -22,19 +22,22 @@ async function getAuthToken() {
         ? window._firebaseTokenPromise
         : Promise.reject(new Error('Firebase SDK não carregou'));
 
+    const hadExpiredToken = _authToken !== null && now >= _authTokenExp - 300_000;
+    if (hadExpiredToken && window._firebaseUser) {
+        try {
+            _authToken = await window._firebaseUser.getIdToken(true);
+            _authTokenExp = now + 3_500_000; // ~58 min
+            return _authToken;
+        } catch (e) {
+            console.warn('[Auth] falha ao renovar token:', e?.message);
+        }
+    }
+
     _authToken = await Promise.race([
         tokenPromise,
         new Promise((_, rej) => setTimeout(() =>
             rej(new Error('Auth timeout — verifica Anonymous Auth na consola Firebase')), 10_000))
     ]);
-
-    // Se o user está disponível, renova o token (force=true garante token fresco)
-    if (window._firebaseUser) {
-        try {
-            const forceRefreshToken = (_authToken !== null);
-            _authToken = await window._firebaseUser.getIdToken(forceRefreshToken);
-        } catch(_e) { console.warn('[Auth] falha ao renovar token:', _e?.message); }
-    }
 
     _authTokenExp = now + 3_500_000; // ~58 min
     return _authToken;
@@ -122,7 +125,7 @@ async function loadUsers() {
     try { await getAuthToken(); } catch(e) { console.warn('[Login] sem token Firebase:', e.message); }
     try {
         const url = await authUrl(USERS_URL);
-        const res  = await fetch(url);
+        const res  = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (data && !data.error) {
@@ -250,8 +253,8 @@ async function handleLogin(e) {
         // Migração silenciosa para hash com username no salt
         if (pwHashLegacy === userObj.passwordHash && pwHash !== userObj.passwordHash) {
             const migrUrl = await authUrl(`${USERS_BASE_URL}/${username}.json`);
-            fetch(migrUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ passwordHash: pwHash }) }).catch(() => {});
+            _fetchWithTimeout(migrUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ passwordHash: pwHash }) }, 12000).catch(e => console.warn('[Auth] migração hash:', e?.message));
         }
 
         // Login bem sucedido
@@ -313,7 +316,7 @@ async function createUser() {
     const url    = await authUrl(`${USERS_BASE_URL}/${nameRaw}.json`);
 
     try {
-        const checkRes = await fetch(url);
+        const checkRes = await _fetchWithTimeout(url, {}, 15000);
         if (checkRes.ok) {
             const existing = await checkRes.json();
             if (existing !== null && !existing.error) {
@@ -324,11 +327,11 @@ async function createUser() {
         const userData = { role, passwordHash: pwHash, createdAt: Date.now() };
         if (displayName) userData.displayName = displayName;
 
-        const saveRes = await fetch(url, {
+        const saveRes = await _fetchWithTimeout(url, {
             method:  'PUT',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(userData)
-        });
+        }, 15000);
         if (!saveRes.ok) {
             const err = await saveRes.json().catch(() => ({}));
             showToast('Erro ao guardar: ' + (err.error || saveRes.status), 'error');
@@ -355,7 +358,7 @@ async function renderUsersList() {
     el.innerHTML = '<div class="empty-msg">A carregar...</div>';
 
     try {
-        const res = await fetch(await authUrl(USERS_URL));
+        const res = await _fetchWithTimeout(await authUrl(USERS_URL), {}, 15000);
         // BUG FIX: verificar res.ok antes de chamar .json()
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const users = await res.json() || {};
@@ -363,6 +366,14 @@ async function renderUsersList() {
         if (!Object.keys(users).length) {
             el.innerHTML = '<div class="empty-msg">Nenhum utilizador criado ainda.</div>';
             return;
+        }
+
+        if (!el._usersDelegated) {
+            el._usersDelegated = true;
+            el.addEventListener('click', e => {
+                const btn = e.target.closest('button[data-del-user]');
+                if (btn) deleteUser(btn.dataset.delUser);
+            });
         }
 
         el.innerHTML = Object.entries(users).map(([name, u]) => {
@@ -377,7 +388,7 @@ async function renderUsersList() {
                         <div style="font-size:0.72rem;color:var(--text-muted)">${safeName} · ${u.role === 'manager' ? 'Gestor' : 'Funcionário'}</div>
                     </div>
                 </div>
-                <button class="btn-danger-sm" onclick="deleteUser('${safeName}')" aria-label="Eliminar utilizador">${ico('trash', { size: 14, strokeWidth: 2 })}</button>
+                <button type="button" class="btn-danger-sm" data-del-user="${safeName}" aria-label="Eliminar utilizador">${ico('trash', { size: 14, strokeWidth: 2 })}</button>
             </div>`;
         }).join('');
     } catch (e) {
@@ -485,17 +496,34 @@ async function bootApp() {
     // Promise.allSettled: falha individual de uma colecção (ex: /guias)
     // não impede as outras de carregarem. Antes era Promise.all — se o
     // .indexOn estava em falta numa das colecções, todas falhavam em efeito.
+    // Vaga única paralela de dados para arrancar o Dashboard de imediato sem refetch duplicado
     await Promise.allSettled([
-        renderList(),
+        fetchCollection('stock'),
         fetchCollection('ferramentas'),
         fetchCollection('funcionarios'),
         _fetchClientes(),
         _fetchPats(),
         _fetchGuias(),
+        typeof loadEncomendas   === 'function' ? loadEncomendas()   : Promise.resolve(),
+        typeof _loadDashHistory === 'function' ? _loadDashHistory() : Promise.resolve(),
     ]);
     updateOfflineBanner();
     updateGuiasCount().catch(() => {});
-    nav('view-dashboard');
+    const _hashToView = {
+        '#dashboard':    'view-dashboard',
+        '#stock':        'view-search',
+        '#pedidos':      'view-pedidos',
+        '#encomendas':   'view-encomendas',
+        '#guias':        'view-guias',
+        '#ferramentas':  'view-tools',
+        '#novo-produto': 'view-register',
+        '#lote':         'view-bulk',
+        '#admin':        'view-admin',
+    };
+    const initialView = _hashToView[location.hash] || 'view-dashboard';
+    const targetView  = (['view-admin', 'view-register', 'view-bulk'].includes(initialView) && currentRole !== 'manager')
+        ? 'view-dashboard' : initialView;
+    nav(targetView, { skipForce: true });
 
     // M7 audit: auth pode ainda não estar pronto no tick imediato do bootApp.
     // Pequeno delay dá tempo ao getAuthToken cachear o token antes destas
