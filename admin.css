@@ -1,0 +1,310 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   admin.css — Gestão Armazém v6.97
+   Unificação da Administração (Opção 1):
+   • Desktop (>= 768px): Master-Detail com barra lateral fixa de 7 secções
+   • Mobile  (<  768px): Lista simples de secções + detalhe com botão Voltar
+   Carregado DEPOIS de operacoes.css para garantir precedência limpa.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Reset unificado do contentor de painéis (elimina slider horizontal) ──── */
+#view-admin #admin-slider-wrap {
+    display: block;
+    overflow: visible !important;
+    width: 100% !important;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+
+#view-admin #admin-slider {
+    display: block !important;
+    width: 100% !important;
+    transform: none !important;
+    transition: none !important;
+}
+
+#view-admin .admin-panel {
+    display: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box;
+}
+
+#view-admin .admin-panel.ws-active {
+    display: block !important;
+}
+
+#view-admin .admin-panel-header {
+    margin-bottom: var(--space-4, 16px);
+}
+
+#view-admin .admin-panel-title {
+    font-size: 1.38rem;
+    font-weight: 800;
+    color: var(--text-main);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DESKTOP (>= 768px) — Master-Detail com barra lateral fixa de 7 secções
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 768px) {
+    #view-admin.active {
+        display: grid !important;
+        grid-template-columns: 232px minmax(0, 1fr);
+        gap: var(--space-6, 24px);
+        align-items: start;
+    }
+
+    #view-admin > .view-header,
+    #admin-mobile-menu,
+    #admin-mobile-backbar {
+        display: none !important;
+    }
+
+    #view-admin .admin-tabs {
+        display: flex !important;
+        flex-direction: column;
+        gap: 2px;
+        position: sticky;
+        top: calc(var(--header-h, 64px) + 20px);
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg, 16px);
+        padding: 12px 10px;
+        box-shadow: var(--shadow-card);
+        margin: 0;
+        width: 100%;
+        overflow: visible;
+    }
+
+    #view-admin .admin-tabs-title {
+        display: block;
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: var(--text-main);
+        padding: 4px 10px 10px;
+        letter-spacing: -0.01em;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 6px;
+    }
+
+    #view-admin .admin-tab-section {
+        display: block;
+        font-size: 0.62rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        padding: 8px 10px 4px;
+        opacity: 0.72;
+    }
+
+    #view-admin .admin-tab-sep {
+        display: block;
+        height: 1px;
+        background: var(--border);
+        margin: 6px 10px;
+        opacity: 0.65;
+    }
+
+    #view-admin .admin-tab {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 40px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        transition: background 0.13s ease, color 0.13s ease;
+    }
+
+    #view-admin .admin-tab:hover {
+        background: var(--bg);
+        color: var(--text-main);
+    }
+
+    #view-admin .admin-tab.active {
+        background: var(--primary-soft);
+        color: var(--primary);
+    }
+
+    #view-admin .admin-tab-icon-wrap {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MOBILE (< 768px) — Lista limpa de secções + detalhe com botão Voltar
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 767px) {
+    #view-admin .admin-tabs {
+        display: none !important;
+    }
+
+    /* Estado Lista (default ao abrir Administração em mobile) */
+    #view-admin:not(.admin-mob-detail) #admin-mobile-menu {
+        display: block !important;
+        padding-bottom: 24px;
+    }
+
+    #view-admin:not(.admin-mob-detail) #admin-mobile-backbar,
+    #view-admin:not(.admin-mob-detail) #admin-slider-wrap {
+        display: none !important;
+    }
+
+    /* Estado Detalhe (ao selecionar uma secção em mobile) */
+    #view-admin.admin-mob-detail > .view-header,
+    #view-admin.admin-mob-detail #admin-mobile-menu {
+        display: none !important;
+    }
+
+    #view-admin.admin-mob-detail #admin-mobile-backbar {
+        display: flex !important;
+        align-items: center;
+        padding: 2px 0 6px;
+    }
+
+    #view-admin.admin-mob-detail #admin-slider-wrap {
+        display: block !important;
+        padding-bottom: 32px;
+    }
+
+    .admin-mobile-back-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 12px 0 4px;
+        border: none;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--primary);
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 700;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .admin-mobile-back-btn:active {
+        background: var(--primary-soft);
+    }
+
+    .admin-mobile-section-label {
+        font-size: 0.66rem;
+        font-weight: 800;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        padding: 14px 4px 6px;
+    }
+
+    .admin-mobile-section-label:first-child {
+        padding-top: 2px;
+    }
+
+    .admin-mobile-group {
+        background: var(--card-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg, 16px);
+        overflow: hidden;
+        box-shadow: var(--shadow-card);
+    }
+
+    .admin-mobile-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 58px;
+        padding: 12px 14px;
+        border: none;
+        border-bottom: 1px solid var(--border);
+        background: var(--card-bg);
+        color: var(--text-main);
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.12s ease;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .admin-mobile-item:last-child {
+        border-bottom: none;
+    }
+
+    .admin-mobile-item:active {
+        background: var(--bg);
+    }
+
+    .admin-mobile-item-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .admin-mobile-item-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .admin-mobile-item-label {
+        font-size: 0.90rem;
+        font-weight: 700;
+        color: var(--text-main);
+        line-height: 1.2;
+    }
+
+    .admin-mobile-item-sub {
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-mobile-item-chev {
+        display: inline-flex;
+        color: var(--text-muted);
+        opacity: 0.65;
+        flex-shrink: 0;
+    }
+}
+
+/* ── Modo Escuro ─────────────────────────────────────────────────────────── */
+.dark-mode #view-admin .admin-tab.active {
+    background: rgba(37, 99, 235, 0.20);
+    color: #93c5fd;
+}
+
+.dark-mode .admin-mobile-item:active {
+    background: rgba(255, 255, 255, 0.04);
+}

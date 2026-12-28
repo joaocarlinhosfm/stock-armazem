@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v6.96
+// app.js — Gestão Armazém v6.97
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -252,7 +252,7 @@ function nav(viewId, opts = {}) {
     };
     const titleEl = $id('header-page-title');
     if (titleEl && pageTitles[viewId]) titleEl.textContent = pageTitles[viewId];
-    if (!opts.skipHash && viewSlugMap[viewId] && window.history?.replaceState) {
+    if (!opts.skipHash && viewId !== 'view-admin' && viewSlugMap[viewId] && window.history?.replaceState) {
         const nextHash = '#' + viewSlugMap[viewId];
         if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
     }
@@ -295,8 +295,7 @@ function nav(viewId, opts = {}) {
     }
 
     if (viewId === 'view-admin') {
-        // Mesmo comportamento em mobile e desktop — menu full-screen com cards
-        _buildAdminMobileMenu();
+        _openAdminView(opts.adminTab || null, opts);
     }
     if (viewId === 'view-pedidos') {
         // Limpa pesquisa ao entrar na vista para não confundir ao voltar
@@ -341,329 +340,148 @@ function nav(viewId, opts = {}) {
 }
 
 
-// ADMIN — slider com swipe entre tabs
-const ADMIN_TABS  = ['workers', 'tools', 'clientes', 'stockimport', 'users', 'settings', 'relatorio'];
-let   _adminIdx   = 0;   // índice activo
+// ADMIN — Navegação Unificada (Opção 1: Master-Detail Desktop + Lista Mobile)
+const ADMIN_TABS = ['workers', 'tools', 'clientes', 'stockimport', 'users', 'settings', 'relatorio'];
+let   _adminIdx  = 0;
 
-// ── Admin mobile — menu estilo Android ────────────────────────────────────────
-const _adminMobileTitles = {
-    workers:   'Funcionários',
-    tools:     'Ferramentas',
-    clientes:  'Clientes',
-    stockimport: 'Importar Stock',
-    users:     'Utilizadores',
-    settings:  'Definições',
-    relatorio: 'Relatórios',
-};
+const _ADMIN_ITEMS = [
+    { tab: 'workers',     group: 'Gestão',  bg: 'rgba(37,99,235,0.10)',  color: '#2563eb', ico: 'users',     label: 'Funcionários',   sub: 'Equipa e colaboradores' },
+    { tab: 'tools',       group: 'Gestão',  bg: 'rgba(217,119,6,0.10)',  color: '#d97706', ico: 'wrench',    label: 'Ferramentas',    sub: 'Registo e manutenção' },
+    { tab: 'clientes',    group: 'Gestão',  bg: 'rgba(22,163,74,0.10)',  color: '#16a34a', ico: 'store',     label: 'Clientes',       sub: 'Estabelecimentos e localizações' },
+    { tab: 'stockimport', group: 'Gestão',  bg: 'rgba(2,132,199,0.10)',  color: '#0284c7', ico: 'file-up',   label: 'Importar Stock', sub: 'Atualizar quantidades via Excel' },
+    { tab: 'users',       group: 'Sistema', bg: 'rgba(124,58,237,0.10)', color: '#7c3aed', ico: 'lock',      label: 'Utilizadores',   sub: 'Contas e permissões' },
+    { tab: 'settings',    group: 'Sistema', bg: 'rgba(100,116,139,0.10)',color: '#64748b', ico: 'settings',  label: 'Definições',     sub: 'Tema, leitura de docs e dados' },
+    { tab: 'relatorio',   group: 'Análise', bg: 'rgba(22,163,74,0.10)',  color: '#16a34a', ico: 'bar-chart', label: 'Relatórios',     sub: 'Análise operacional e Excel' },
+];
+const _ADMIN_TITLES = Object.fromEntries(_ADMIN_ITEMS.map(x => [x.tab, x.label]));
+
+let _adminMobileBuilt  = false;
 let _adminMobileActive = null;
 
-function _buildAdminMobileMenu() {
-    const viewAdmin = $id('view-admin');
-    if (!viewAdmin) return;
-    $id('admin-mobile-menu')?.remove();
-    $id('admin-mobile-detail')?.remove();
+function _isDesktopAdmin() {
+    return window.innerWidth >= 768;
+}
 
-    const items = [
-        { tab:'workers',     bg:'#eff6ff', color:'#2563eb', ico:'users',     label:'Funcionários',   sub:'Gerir técnicos e colaboradores' },
-        { tab:'tools',       bg:'#dcfce7', color:'#16a34a', ico:'wrench',    label:'Ferramentas',    sub:'Registar e gerir ferramentas' },
-        { tab:'clientes',    bg:'#fef3c7', color:'#d97706', ico:'store',     label:'Clientes',       sub:'Importar e consultar clientes' },
-        { tab:'stockimport', bg:'#e0f2fe', color:'#0284c7', ico:'file-up',   label:'Importar Stock', sub:'Atualizar quantidades a partir de Excel' },
-        { tab:'users',       bg:'#ede9fe', color:'#7c3aed', ico:'lock',      label:'Utilizadores',   sub:'Gerir contas e permissões' },
-        { tab:'settings',    bg:'#f1f5f9', color:'#64748b', ico:'settings',  label:'Definições',     sub:'OCR, tema, versão da app' },
-        { tab:'relatorio',   bg:'#ecfdf5', color:'#059669', ico:'bar-chart', label:'Relatórios',     sub:'Análise mensal de tendências' },
-    ];
+// Constrói a lista mobile uma única vez — NUNCA corre em desktop (>= 768px)
+function _ensureAdminMobileMenu() {
+    if (_adminMobileBuilt || _isDesktopAdmin()) return;
+    const menu = $id('admin-mobile-menu');
+    if (!menu) return;
+    _adminMobileBuilt = true;
+    menu.innerHTML = '';
 
-    const menu = $el('div');
-    menu.id = 'admin-mobile-menu';
+    const groups = ['Gestão', 'Sistema', 'Análise'];
+    const frag   = document.createDocumentFragment();
 
-    const groups = [
-        { label:'Gestão',  tabs: items.slice(0,4) },
-        { label:'Sistema',  tabs: items.slice(4,6) },
-        { label:'Análise',  tabs: items.slice(6) },
-    ];
+    groups.forEach(groupName => {
+        const items = _ADMIN_ITEMS.filter(x => x.group === groupName);
+        if (!items.length) return;
 
-    groups.forEach(g => {
-        // Label de secção
-        const lbl = $el('div', { className: 'admin-mobile-section-label' });
-        lbl.textContent = g.label;
-        menu.appendChild(lbl);
+        frag.appendChild($el('div', { className: 'admin-mobile-section-label', textContent: groupName }));
 
-        // Grupo de cards
         const grp = $el('div', { className: 'admin-mobile-group' });
-
-        g.tabs.forEach(item => {
-            const row = $el('div', { className: 'admin-mobile-item' });
-            row.style.cssText = 'display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;border-bottom:1px solid var(--border);background:var(--card-bg);-webkit-tap-highlight-color:transparent';
+        items.forEach(item => {
+            const row = $el('button', { type: 'button', className: 'admin-mobile-item' });
             row.addEventListener('click', () => adminMobileOpen(item.tab));
 
-            // Ícone
-            const iconWrap = $el('div', { className: 'admin-mobile-item-icon' });
-            iconWrap.style.cssText = `background:${item.bg};width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0`;
-            iconWrap.innerHTML = ico(item.ico, { size: 20, strokeWidth: 2, color: item.color });
+            const iconWrap = $el('span', { className: 'admin-mobile-item-icon' });
+            iconWrap.style.background = item.bg;
+            iconWrap.innerHTML = ico(item.ico, { size: 19, strokeWidth: 2, color: item.color });
 
-            // Texto
-            const textWrap = $el('div');
-            textWrap.style.cssText = 'flex:1;min-width:0';
-            const labelEl = $el('div', { className: 'admin-mobile-item-label' });
-            labelEl.textContent = item.label;
-            const subEl = $el('div', { className: 'admin-mobile-item-sub' });
-            subEl.textContent = item.sub;
-            textWrap.appendChild(labelEl);
-            textWrap.appendChild(subEl);
+            const textWrap = $el('span', { className: 'admin-mobile-item-text' });
+            textWrap.appendChild($el('span', { className: 'admin-mobile-item-label', textContent: item.label }));
+            textWrap.appendChild($el('span', { className: 'admin-mobile-item-sub',   textContent: item.sub }));
 
-            // Chevron
-            const chevronWrap = $el('span');
-            chevronWrap.style.cssText = 'display:inline-flex;flex-shrink:0';
-            chevronWrap.innerHTML = ico('chevron-right', { size: 16, strokeWidth: 2.4, color: '#94a3b8' });
+            const chev = $el('span', { className: 'admin-mobile-item-chev' });
+            chev.innerHTML = ico('chevron-right', { size: 16, strokeWidth: 2.3 });
 
             row.appendChild(iconWrap);
             row.appendChild(textWrap);
-            row.appendChild(chevronWrap);
+            row.appendChild(chev);
             grp.appendChild(row);
         });
-
-        menu.appendChild(grp);
+        frag.appendChild(grp);
     });
 
-    // Construir detalhe
-    const detail = $el('div');
-    detail.id = 'admin-mobile-detail';
-    detail.style.display = 'none';
-
-    // Linha do back btn
-    const hdr = $el('div', { className: 'admin-mobile-detail-header' });
-    hdr.style.cssText = 'display:flex;align-items:center;padding:10px 0 4px;';
-
-    const backBtn = $el('button', { className: 'admin-mobile-back-btn' });
-    backBtn.type = 'button';
-    backBtn.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:transparent;border:none;outline:none;color:var(--primary);font-family:Inter,sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;padding:6px 0;margin:0;-webkit-appearance:none;appearance:none;letter-spacing:0.01em;';
-    backBtn.addEventListener('click', adminMobileBack);
-    backBtn.innerHTML = ico('chevron-left', { size: 15, strokeWidth: 2.4 }) + ' Administração';
-
-    // Título da secção como h2
-    const detailTitle = $el('h2', { className: 'admin-mobile-detail-title' });
-    detailTitle.id = 'admin-mobile-detail-title';
-    detailTitle.style.cssText = 'font-size:1.35rem;font-weight:800;color:var(--text-main);letter-spacing:-0.4px;margin:4px 0 16px;padding:0;line-height:1.2;';
-
-    hdr.appendChild(backBtn);
-
-    const content = $el('div');
-    content.id = 'admin-mobile-detail-content';
-
-    detail.appendChild(hdr);
-    detail.appendChild(detailTitle);
-    detail.appendChild(content);
-
-    // Inserir antes do slider-wrap
-    const sliderWrap = $id('admin-slider-wrap');
-    viewAdmin.insertBefore(detail, sliderWrap);
-    viewAdmin.insertBefore(menu, sliderWrap);
+    menu.appendChild(frag);
 }
 
-function adminMobileOpen(tab) {
-    _adminMobileActive = tab;
-    const menu   = $id('admin-mobile-menu');
-    const detail = $id('admin-mobile-detail');
-    const title  = $id('admin-mobile-detail-title');
-    const content = $id('admin-mobile-detail-content');
-    if (!menu || !detail || !title || !content) return;
+function _openAdminView(targetTab = null, opts = {}) {
+    const viewAdmin = $id('view-admin');
+    if (!viewAdmin) return;
 
-    title.textContent = _adminMobileTitles[tab] || tab;
+    const validTab = (targetTab && ADMIN_TABS.includes(targetTab)) ? targetTab : null;
 
-    const panel = $id(`panel-${tab}`);
-    if (panel) {
-        // Forçar dimensões — o .admin-panel tem width/min-width:20% do slider desktop
-        panel.style.cssText = 'width:100% !important; min-width:100% !important; flex-shrink:0; box-sizing:border-box; padding:0;';
-        content.appendChild(panel);
+    if (_isDesktopAdmin()) {
+        viewAdmin.classList.remove('admin-mob-detail');
+        _adminMobileActive = null;
+        switchAdminTab(validTab || ADMIN_TABS[_adminIdx] || 'workers', { skipHash: opts.skipHash });
+        return;
     }
 
-    if (tab === 'clientes')  renderClientesList();
-    if (tab === 'stockimport') renderStockImport();
-    if (tab === 'users')     renderUsersList();
-    if (tab === 'settings')  { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
-    if (tab === 'tools')     renderAdminTools();
-    if (tab === 'workers')   renderWorkers();
-    if (tab === 'relatorio') renderRelatorio(true);
+    _ensureAdminMobileMenu();
+    if (validTab) {
+        adminMobileOpen(validTab, { skipHash: opts.skipHash });
+    } else {
+        adminMobileBack({ skipHash: opts.skipHash });
+    }
+}
 
-    menu.style.display   = 'none';
-    detail.style.display = 'block';
-    detail.style.padding = '0 16px 80px';
-    detail.classList.remove('admin-mobile-detail-enter');
-    void detail.offsetWidth;
-    detail.classList.add('admin-mobile-detail-enter');
-
+function adminMobileOpen(tab, opts = {}) {
+    if (!ADMIN_TABS.includes(tab)) return;
+    _adminMobileActive = tab;
+    $id('view-admin')?.classList.add('admin-mob-detail');
+    switchAdminTab(tab, opts);
     const titleEl = $id('header-page-title');
-    if (titleEl) titleEl.textContent = _adminMobileTitles[tab] || 'Administração';
+    if (titleEl) titleEl.textContent = _ADMIN_TITLES[tab] || 'Administração';
     window.scrollTo(0, 0);
 }
 
-function adminMobileBack() {
+function adminMobileBack(opts = {}) {
     if (_adminMobileActive === 'relatorio' && typeof _relDestroyCharts === 'function') {
         _relDestroyCharts();
     }
     _adminMobileActive = null;
-    const menu    = $id('admin-mobile-menu');
-    const detail  = $id('admin-mobile-detail');
-    const content = $id('admin-mobile-detail-content');
-    if (!menu || !detail) return;
-
-    const slider = $id('admin-slider');
-    if (slider && content) {
-        while (content.firstChild) {
-            const child = content.firstChild;
-            // Limpar estilos inline forçados — o slider desktop usa CSS próprio
-            if (child.style) child.style.cssText = '';
-            slider.appendChild(child);
-        }
-    }
-
-    // Re-aplicar ws-active no painel correcto (para desktop)
-    if (window.innerWidth >= 768) {
-        ADMIN_TABS.forEach((t, i) => {
-            const p = $id(`panel-${t}`);
-            if (p) p.classList.toggle('ws-active', i === _adminIdx);
-        });
-    }
-
-    detail.style.display = 'none';
-    menu.style.display   = 'block';
+    $id('view-admin')?.classList.remove('admin-mob-detail');
 
     const titleEl = $id('header-page-title');
     if (titleEl) titleEl.textContent = 'Administração';
+    if (!opts.skipHash && window.history?.replaceState && location.hash !== '#admin') {
+        history.replaceState(null, '', '#admin');
+    }
     window.scrollTo(0, 0);
 }
 
-function switchAdminTab(tab, animate = true) {
+function switchAdminTab(tab, opts = {}) {
     const idx = ADMIN_TABS.indexOf(tab);
     if (idx < 0) return;
-    // Cleanup de recursos pesados ao sair de um tab (M4 audit)
+
     const prevTab = ADMIN_TABS[_adminIdx];
     if (prevTab === 'relatorio' && tab !== 'relatorio' && typeof _relDestroyCharts === 'function') {
         _relDestroyCharts();
     }
     _adminIdx = idx;
 
-    // Actualiza botões
     document.querySelectorAll('.admin-tab').forEach((t, i) =>
         t.classList.toggle('active', i === idx)
     );
+    ADMIN_TABS.forEach((t, i) => {
+        const p = $id(`panel-${t}`);
+        if (p) p.classList.toggle('ws-active', i === idx);
+    });
 
-    // Desktop ≥768px: mostra/esconde painéis via classe (sem transform)
-    // transform num elemento pai quebra position:fixed dos modais
-    if (window.innerWidth >= 768) {
-        ADMIN_TABS.forEach((t, i) => {
-            const p = $id(`panel-${t}`);
-            if (p) p.classList.toggle('ws-active', i === idx);
-        });
-    }
-
-    if (tab === 'clientes') renderClientesList();
+    if (tab === 'clientes')    renderClientesList();
     if (tab === 'stockimport') renderStockImport();
-    if (tab === 'users')    renderUsersList();
-    if (tab === 'settings') { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
-    if (tab === 'relatorio') {
-        // Sempre que entramos no tab, pedimos reset ao mês actual.
-        // A lógica de reset está dentro de renderRelatorio (reports.js).
-        renderRelatorio(true);
+    if (tab === 'users')       renderUsersList();
+    if (tab === 'settings')    { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
+    if (tab === 'relatorio')   renderRelatorio(true);
+    if (tab === 'workers')     renderWorkers();
+    if (tab === 'tools')       renderAdminTools();
+
+    if (!opts.skipHash && window.history?.replaceState) {
+        const nextHash = `#admin/${tab}`;
+        if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
     }
-    if (tab === 'workers')  renderWorkers();
-    if (tab === 'tools')    renderAdminTools();
-    // Move slider apenas em mobile — no desktop usamos display:none/block
-    // (transform num pai quebra position:fixed dos modais no desktop)
-    const slider = $id('admin-slider');
-    if (slider) {
-        if (window.innerWidth < 768) {
-            if (!animate) slider.classList.add('is-dragging');
-            slider.style.transform = `translateX(-${(idx * 100 / ADMIN_TABS.length).toFixed(4)}%)`;
-            if (!animate) {
-                void slider.offsetWidth;
-                slider.classList.remove('is-dragging');
-            }
-        } else {
-            // Garantir que não fica transform inline residual
-            slider.style.transform = '';
-            slider.style.transition = '';
-        }
-    }
-}
-
-// AbortController para garantir que os listeners são limpos antes de re-setup
-let _adminSwipeAC = null;
-
-function _setupAdminSwipe() {
-    const wrap   = $id('admin-slider-wrap');
-    const slider = $id('admin-slider');
-    if (!wrap || !slider) return;
-
-    // Remove listeners anteriores antes de adicionar novos
-    if (_adminSwipeAC) { _adminSwipeAC.abort(); }
-    _adminSwipeAC = new AbortController();
-    const sig = _adminSwipeAC.signal;
-
-    let startX = 0, startY = 0;
-    let deltaX = 0;
-    let intent = null;   // 'h' | 'v' | null
-    let active = false;
-
-    const INTENT_THRESHOLD = 8;    // px para decidir h vs v
-    const SWIPE_THRESHOLD  = 50;   // px para confirmar mudança de tab
-    const RESIST = 0.25;           // resistência nos extremos
-
-    wrap.addEventListener('touchstart', e => {
-        if (e.touches.length !== 1) return;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        deltaX = 0;
-        intent = null;
-        active = true;
-    }, { passive: true, signal: sig });
-
-    wrap.addEventListener('touchmove', e => {
-        if (!active || e.touches.length !== 1) return;
-        const dx = e.touches[0].clientX - startX;
-        const dy = e.touches[0].clientY - startY;
-
-        // Decide intenção uma só vez
-        if (intent === null && (Math.abs(dx) > INTENT_THRESHOLD || Math.abs(dy) > INTENT_THRESHOLD)) {
-            intent = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
-        }
-        if (intent !== 'h') return;   // scroll vertical — não interferir
-
-        e.preventDefault();
-        deltaX = dx;
-
-        // Resistência nos extremos
-        let extra = deltaX;
-        if ((_adminIdx === 0 && deltaX > 0) || (_adminIdx === ADMIN_TABS.length - 1 && deltaX < 0)) {
-            extra = deltaX * RESIST;
-        }
-
-        slider.classList.add('is-dragging');
-        const base = -(_adminIdx * 100 / ADMIN_TABS.length);
-        slider.style.transform = `translateX(calc(${base}% + ${extra}px))`;
-    }, { passive: false, signal: sig });
-
-    const onEnd = () => {
-        if (!active) return;
-        active = false;
-
-        if (intent !== 'h') { intent = null; return; }
-
-        slider.classList.remove('is-dragging');
-
-        if (deltaX < -SWIPE_THRESHOLD && _adminIdx < ADMIN_TABS.length - 1) {
-            switchAdminTab(ADMIN_TABS[_adminIdx + 1]);
-        } else if (deltaX > SWIPE_THRESHOLD && _adminIdx > 0) {
-            switchAdminTab(ADMIN_TABS[_adminIdx - 1]);
-        } else {
-            switchAdminTab(ADMIN_TABS[_adminIdx]);   // volta à posição
-        }
-        deltaX = 0;
-        intent = null;
-    };
-
-    wrap.addEventListener('touchend',    onEnd, { passive: true, signal: sig });
-    wrap.addEventListener('touchcancel', onEnd, { passive: true, signal: sig });
 }
 
 // TEMAS — claro / escuro
@@ -841,8 +659,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Tema
     const savedTheme = localStorage.getItem('hiperfrio-tema') || 'light';
     _applyTheme(savedTheme);
-    // _applyTheme já chama _setupSearchScrollBehaviour e _setupBottomNavScrollBehaviour
-    _setupAdminSwipe();
+    // Admin usa Master-Detail em desktop e Lista+Voltar em mobile (sem slider horizontal)
 
     // Verifica perfil guardado — se existir, arranca diretamente
     const savedRole = localStorage.getItem(ROLE_KEY);
@@ -946,6 +763,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 _lastIsDesktop = nowDesktop;
                 if ($id('view-search')?.classList.contains('active')) {
                     renderList(window._searchInputEl?.value || '', false);
+                }
+                if ($id('view-admin')?.classList.contains('active')) {
+                    if (nowDesktop) {
+                        $id('view-admin')?.classList.remove('admin-mob-detail');
+                        _adminMobileActive = null;
+                        switchAdminTab(ADMIN_TABS[_adminIdx] || 'workers', { skipHash: true });
+                    } else {
+                        _ensureAdminMobileMenu();
+                    }
                 }
             }
         }, 200);
@@ -1263,8 +1089,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v6.96';
-const SW_SCRIPT_URL = 'sw.js?v=6.96';
+const SW_EXPECTED_VERSION = 'hiperfrio-v6.97';
+const SW_SCRIPT_URL = 'sw.js?v=6.97';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

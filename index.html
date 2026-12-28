@@ -15,10 +15,11 @@
     <link rel="preconnect" href="https://stock-f477e-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="base.css?v=6.96">
-    <link rel="stylesheet" href="stock.css?v=6.96">
-    <link rel="stylesheet" href="operacoes.css?v=6.96">
-    <link rel="stylesheet" href="relatorios.css?v=6.96">
+    <link rel="stylesheet" href="base.css?v=6.97">
+    <link rel="stylesheet" href="stock.css?v=6.97">
+    <link rel="stylesheet" href="operacoes.css?v=6.97">
+    <link rel="stylesheet" href="admin.css?v=6.97">
+    <link rel="stylesheet" href="relatorios.css?v=6.97">
 </head>
 <body>
 
@@ -105,7 +106,7 @@
                     <div class="ls-btn-spinner hidden" id="ls-spinner"></div>
                 </button>
             </form>
-            <div class="ls-version">v6.96 · Gestão Armazém</div>
+            <div class="ls-version">v6.97 · Gestão Armazém</div>
         </div>
     </div>
 
@@ -561,49 +562,58 @@
 
         <div id="view-admin" class="view">
             <div class="view-header"><h2>Administração</h2></div>
-            
-            <!-- Tab buttons (desktop sidebar) / swipe tabs (mobile) -->
-            <div class="admin-tabs">
+
+            <!-- Mobile (<768px): barra voltar no detalhe + lista de secções -->
+            <div id="admin-mobile-backbar" class="admin-mobile-backbar">
+                <button type="button" class="admin-mobile-back-btn" onclick="adminMobileBack()">
+                    <span data-ico="chevron-left" data-size="16" data-stroke="2.4"></span>
+                    Administração
+                </button>
+            </div>
+            <div id="admin-mobile-menu"></div>
+
+            <!-- Desktop (>=768px): barra lateral fixa Master-Detail -->
+            <nav class="admin-tabs" aria-label="Secções de Administração">
                 <div class="admin-tabs-title">Administração</div>
 
                 <span class="admin-tab-section">Gestão</span>
-                <button class="admin-tab active" id="tab-workers" onclick="switchAdminTab('workers')">
+                <button type="button" class="admin-tab active" id="tab-workers" onclick="switchAdminTab('workers')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(37,99,235,0.10)"><span data-ico="users" data-size="16" data-stroke="2" data-color="#2563eb"></span></span>
                     Funcionários
                 </button>
-                <button class="admin-tab" id="tab-tools" onclick="switchAdminTab('tools')">
+                <button type="button" class="admin-tab" id="tab-tools" onclick="switchAdminTab('tools')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(217,119,6,0.10)"><span data-ico="wrench" data-size="16" data-stroke="2" data-color="#d97706"></span></span>
                     Ferramentas
                 </button>
-                <button class="admin-tab" id="tab-clientes" onclick="switchAdminTab('clientes')">
+                <button type="button" class="admin-tab" id="tab-clientes" onclick="switchAdminTab('clientes')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><span data-ico="store" data-size="16" data-stroke="2" data-color="#16a34a"></span></span>
                     Clientes
                 </button>
-                <button class="admin-tab" id="tab-stockimport" onclick="switchAdminTab('stockimport')">
+                <button type="button" class="admin-tab" id="tab-stockimport" onclick="switchAdminTab('stockimport')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(2,132,199,0.10)"><span data-ico="file-up" data-size="16" data-stroke="2" data-color="#0284c7"></span></span>
                     Importar Stock
                 </button>
 
                 <span class="admin-tab-sep"></span>
                 <span class="admin-tab-section">Sistema</span>
-                <button class="admin-tab" id="tab-users" onclick="switchAdminTab('users')">
+                <button type="button" class="admin-tab" id="tab-users" onclick="switchAdminTab('users')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(124,58,237,0.10)"><span data-ico="lock" data-size="16" data-stroke="2" data-color="#7c3aed"></span></span>
                     Utilizadores
                 </button>
-                <button class="admin-tab" id="tab-settings" onclick="switchAdminTab('settings')">
+                <button type="button" class="admin-tab" id="tab-settings" onclick="switchAdminTab('settings')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(100,116,139,0.10)"><span data-ico="settings" data-size="16" data-stroke="2" data-color="#64748b"></span></span>
                     Definições
                 </button>
 
                 <span class="admin-tab-sep"></span>
                 <span class="admin-tab-section">Análise</span>
-                <button class="admin-tab" id="tab-relatorio" onclick="switchAdminTab('relatorio')">
+                <button type="button" class="admin-tab" id="tab-relatorio" onclick="switchAdminTab('relatorio')">
                     <span class="admin-tab-icon-wrap" style="background:rgba(22,163,74,0.10)"><span data-ico="bar-chart" data-size="16" data-stroke="2" data-color="#16a34a"></span></span>
                     Relatórios
                 </button>
-            </div>
+            </nav>
 
-            <!-- Slider wrap — clips horizontal overflow, swipe actua aqui -->
+            <!-- Área de detalhe (partilhada entre Desktop e Mobile, sem mover nós DOM) -->
             <div class="admin-slider-wrap" id="admin-slider-wrap">
             <div class="admin-slider" id="admin-slider">
 
@@ -1917,23 +1927,23 @@
     <!-- Chart.js, Leaflet + MarkerCluster são carregados sob demanda por loadChart() e loadLeaflet() em utils.js -->
     <!-- Módulos extraídos — Fase 1+2+3+4 da modularização -->
     <!-- ORDEM OBRIGATÓRIA: icons → utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
-    <script defer src="icons.js?v=6.96"></script>
-    <script defer src="utils.js?v=6.96"></script>
-    <script defer src="auth.js?v=6.96"></script>
-    <script defer src="reports.js?v=6.96"></script>
-    <script defer src="stock.js?v=6.96"></script>
-    <script defer src="stockimport.js?v=6.96"></script>
-    <script defer src="backup.js?v=6.96"></script>
-    <script defer src="tools.js?v=6.96"></script>
-    <script defer src="settings.js?v=6.96"></script>
-    <script defer src="clientes.js?v=6.96"></script>
-    <script defer src="pat-map.js?v=6.96"></script>
-    <script defer src="pats.js?v=6.96"></script>
-    <script defer src="guias.js?v=6.96"></script>
-    <script defer src="encomendas.js?v=6.96"></script>
-    <script defer src="inventory.js?v=6.96"></script>
-    <script defer src="notas.js?v=6.96"></script>
-    <script defer src="dashboard.js?v=6.96"></script>
-    <script defer src="app.js?v=6.96"></script>
+    <script defer src="icons.js?v=6.97"></script>
+    <script defer src="utils.js?v=6.97"></script>
+    <script defer src="auth.js?v=6.97"></script>
+    <script defer src="reports.js?v=6.97"></script>
+    <script defer src="stock.js?v=6.97"></script>
+    <script defer src="stockimport.js?v=6.97"></script>
+    <script defer src="backup.js?v=6.97"></script>
+    <script defer src="tools.js?v=6.97"></script>
+    <script defer src="settings.js?v=6.97"></script>
+    <script defer src="clientes.js?v=6.97"></script>
+    <script defer src="pat-map.js?v=6.97"></script>
+    <script defer src="pats.js?v=6.97"></script>
+    <script defer src="guias.js?v=6.97"></script>
+    <script defer src="encomendas.js?v=6.97"></script>
+    <script defer src="inventory.js?v=6.97"></script>
+    <script defer src="notas.js?v=6.97"></script>
+    <script defer src="dashboard.js?v=6.97"></script>
+    <script defer src="app.js?v=6.97"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// auth.js — Gestão Armazém v6.96
+// auth.js — Gestão Armazém v6.97
 // Fase 2 da modularização: autenticação, perfis e gestão de utilizadores.
 // Carrega DEPOIS de utils.js e ANTES de app.js.
 //
@@ -520,10 +520,12 @@ async function bootApp() {
         '#lote':         'view-bulk',
         '#admin':        'view-admin',
     };
-    const initialView = _hashToView[location.hash] || 'view-dashboard';
+    const rawHash     = location.hash || '';
+    const adminSub    = rawHash.startsWith('#admin/') ? rawHash.slice('#admin/'.length) : null;
+    const initialView = adminSub ? 'view-admin' : (_hashToView[rawHash] || 'view-dashboard');
     const targetView  = (['view-admin', 'view-register', 'view-bulk'].includes(initialView) && currentRole !== 'manager')
         ? 'view-dashboard' : initialView;
-    nav(targetView, { skipForce: true });
+    nav(targetView, { skipForce: true, adminTab: targetView === 'view-admin' ? adminSub : null });
 
     // M7 audit: auth pode ainda não estar pronto no tick imediato do bootApp.
     // Pequeno delay dá tempo ao getAuthToken cachear o token antes destas
