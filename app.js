@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v6.97
+// app.js — Gestão Armazém v6.98
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -470,13 +470,17 @@ function switchAdminTab(tab, opts = {}) {
         if (p) p.classList.toggle('ws-active', i === idx);
     });
 
-    if (tab === 'clientes')    renderClientesList();
-    if (tab === 'stockimport') renderStockImport();
-    if (tab === 'users')       renderUsersList();
-    if (tab === 'settings')    { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
-    if (tab === 'relatorio')   renderRelatorio(true);
-    if (tab === 'workers')     renderWorkers();
-    if (tab === 'tools')       renderAdminTools();
+    try {
+        if (tab === 'clientes')    renderClientesList();
+        if (tab === 'stockimport') renderStockImport();
+        if (tab === 'users')       renderUsersList();
+        if (tab === 'settings')    { _updateOcrKeyStatus(); _updateGimgStatus(); _loadOcrKeywordsInput(); _loadInvEmailInput(); bkUpdateStatus(); }
+        if (tab === 'relatorio')   renderRelatorio(true);
+        if (tab === 'workers')     renderWorkers();
+        if (tab === 'tools')       renderAdminTools();
+    } catch (e) {
+        console.warn('[Admin] erro ao renderizar secção:', tab, e?.message || e);
+    }
 
     if (!opts.skipHash && window.history?.replaceState) {
         const nextHash = `#admin/${tab}`;
@@ -1089,8 +1093,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v6.97';
-const SW_SCRIPT_URL = 'sw.js?v=6.97';
+const SW_EXPECTED_VERSION = 'hiperfrio-v6.98';
+const SW_SCRIPT_URL = 'sw.js?v=6.98';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

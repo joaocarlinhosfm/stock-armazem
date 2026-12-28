@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   admin.css — Gestão Armazém v6.97
+   admin.css — Gestão Armazém v6.98
    Unificação da Administração (Opção 1):
    • Desktop (>= 768px): Master-Detail com barra lateral fixa de 7 secções
    • Mobile  (<  768px): Lista simples de secções + detalhe com botão Voltar
@@ -7,41 +7,56 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Reset unificado do contentor de painéis (elimina slider horizontal) ──── */
-#view-admin #admin-slider-wrap {
-    display: block;
+body #view-admin #admin-slider-wrap {
     overflow: visible !important;
     width: 100% !important;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    position: static !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
 }
 
-#view-admin #admin-slider {
+body #view-admin #admin-slider {
     display: block !important;
     width: 100% !important;
+    height: auto !important;
+    position: static !important;
+    visibility: visible !important;
+    opacity: 1 !important;
     transform: none !important;
     transition: none !important;
 }
 
-#view-admin .admin-panel {
+body #view-admin #admin-slider-wrap .admin-panel {
     display: none !important;
     width: 100% !important;
     min-width: 0 !important;
-    max-width: 100%;
+    max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
-    box-sizing: border-box;
+    box-sizing: border-box !important;
 }
 
-#view-admin .admin-panel.ws-active {
+body #view-admin #admin-slider-wrap .admin-panel.ws-active {
     display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    height: auto !important;
+    position: static !important;
+    transform: none !important;
+    pointer-events: auto !important;
 }
 
-#view-admin .admin-panel-header {
+body #view-admin .admin-panel-header {
     margin-bottom: var(--space-4, 16px);
 }
 
-#view-admin .admin-panel-title {
+body #view-admin .admin-panel-title {
     font-size: 1.38rem;
     font-weight: 800;
     color: var(--text-main);
@@ -53,36 +68,46 @@
    DESKTOP (>= 768px) — Master-Detail com barra lateral fixa de 7 secções
    ═══════════════════════════════════════════════════════════════════════════ */
 @media (min-width: 768px) {
-    #view-admin.active {
+    body #view-admin.active {
         display: grid !important;
-        grid-template-columns: 232px minmax(0, 1fr);
-        gap: var(--space-6, 24px);
-        align-items: start;
+        grid-template-columns: 232px minmax(0, 1fr) !important;
+        gap: var(--space-6, 24px) !important;
+        align-items: start !important;
     }
 
-    #view-admin > .view-header,
-    #admin-mobile-menu,
-    #admin-mobile-backbar {
+    body #view-admin #admin-slider-wrap {
+        display: block !important;
+    }
+
+    body #view-admin > .view-header,
+    body #view-admin #admin-mobile-menu,
+    body #view-admin #admin-mobile-backbar {
         display: none !important;
     }
 
-    #view-admin .admin-tabs {
+    body #view-admin .admin-tabs {
         display: flex !important;
-        flex-direction: column;
+        flex-direction: column !important;
         gap: 2px;
-        position: sticky;
-        top: calc(var(--header-h, 64px) + 20px);
+        position: sticky !important;
+        top: calc(var(--header-h, 64px) + 20px) !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        height: auto !important;
+        max-height: calc(100vh - var(--header-h, 64px) - 40px) !important;
+        overflow-y: auto !important;
+        z-index: 1 !important;
         background: var(--card-bg);
         border: 1px solid var(--border);
         border-radius: var(--radius-lg, 16px);
         padding: 12px 10px;
         box-shadow: var(--shadow-card);
-        margin: 0;
-        width: 100%;
-        overflow: visible;
+        margin: 0 !important;
+        width: 100% !important;
     }
 
-    #view-admin .admin-tabs-title {
+    body #view-admin .admin-tabs-title {
         display: block;
         font-size: 0.92rem;
         font-weight: 800;
@@ -93,7 +118,7 @@
         margin-bottom: 6px;
     }
 
-    #view-admin .admin-tab-section {
+    body #view-admin .admin-tab-section {
         display: block;
         font-size: 0.62rem;
         font-weight: 800;
@@ -104,7 +129,7 @@
         opacity: 0.72;
     }
 
-    #view-admin .admin-tab-sep {
+    body #view-admin .admin-tab-sep {
         display: block;
         height: 1px;
         background: var(--border);
@@ -112,7 +137,7 @@
         opacity: 0.65;
     }
 
-    #view-admin .admin-tab {
+    body #view-admin .admin-tab {
         display: flex;
         align-items: center;
         gap: 10px;
@@ -132,17 +157,17 @@
         transition: background 0.13s ease, color 0.13s ease;
     }
 
-    #view-admin .admin-tab:hover {
+    body #view-admin .admin-tab:hover {
         background: var(--bg);
         color: var(--text-main);
     }
 
-    #view-admin .admin-tab.active {
+    body #view-admin .admin-tab.active {
         background: var(--primary-soft);
         color: var(--primary);
     }
 
-    #view-admin .admin-tab-icon-wrap {
+    body #view-admin .admin-tab-icon-wrap {
         width: 28px;
         height: 28px;
         border-radius: 8px;
@@ -157,36 +182,36 @@
    MOBILE (< 768px) — Lista limpa de secções + detalhe com botão Voltar
    ═══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 767px) {
-    #view-admin .admin-tabs {
+    body #view-admin .admin-tabs {
         display: none !important;
     }
 
     /* Estado Lista (default ao abrir Administração em mobile) */
-    #view-admin:not(.admin-mob-detail) #admin-mobile-menu {
+    body #view-admin:not(.admin-mob-detail) #admin-mobile-menu {
         display: block !important;
         padding-bottom: 24px;
     }
 
-    #view-admin:not(.admin-mob-detail) #admin-mobile-backbar,
-    #view-admin:not(.admin-mob-detail) #admin-slider-wrap {
+    body #view-admin:not(.admin-mob-detail) #admin-mobile-backbar,
+    body #view-admin:not(.admin-mob-detail) #admin-slider-wrap {
         display: none !important;
     }
 
     /* Estado Detalhe (ao selecionar uma secção em mobile) */
-    #view-admin.admin-mob-detail > .view-header,
-    #view-admin.admin-mob-detail #admin-mobile-menu {
+    body #view-admin.admin-mob-detail > .view-header,
+    body #view-admin.admin-mob-detail #admin-mobile-menu {
         display: none !important;
     }
 
-    #view-admin.admin-mob-detail #admin-mobile-backbar {
+    body #view-admin.admin-mob-detail #admin-mobile-backbar {
         display: flex !important;
         align-items: center;
         padding: 2px 0 6px;
     }
 
-    #view-admin.admin-mob-detail #admin-slider-wrap {
+    body #view-admin.admin-mob-detail #admin-slider-wrap {
         display: block !important;
-        padding-bottom: 32px;
+        padding-bottom: 32px !important;
     }
 
     .admin-mobile-back-btn {

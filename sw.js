@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SERVICE WORKER — Hiperfrio v6.97
+// SERVICE WORKER — Hiperfrio v6.98
 // Estratégia: network-first para app assets, cache-first para libs imutáveis.
 // Pré-cache de app shell garante que a PWA arranca offline no primeiro uso
 // após instalação (antes disto, abrir offline no primeiro boot deixava ecrã branco).
 // ─────────────────────────────────────────────────────────────────────────────
-const SW_VERSION = 'hiperfrio-v6.97';
+const SW_VERSION = 'hiperfrio-v6.98';
 
 // Ficheiro partilhado pendente (Web Share Target). Em memória do SW, expira em 60s
 // para evitar servir um ficheiro stale de uma partilha antiga.
@@ -27,29 +27,29 @@ const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './base.css?v=6.97',
-    './stock.css?v=6.97',
-    './operacoes.css?v=6.97',
-    './admin.css?v=6.97',
-    './relatorios.css?v=6.97',
-    './icons.js?v=6.97',
-    './utils.js?v=6.97',
-    './auth.js?v=6.97',
-    './reports.js?v=6.97',
-    './stock.js?v=6.97',
-    './stockimport.js?v=6.97',
-    './backup.js?v=6.97',
-    './tools.js?v=6.97',
-    './settings.js?v=6.97',
-    './clientes.js?v=6.97',
-    './pat-map.js?v=6.97',
-    './pats.js?v=6.97',
-    './guias.js?v=6.97',
-    './encomendas.js?v=6.97',
-    './inventory.js?v=6.97',
-    './notas.js?v=6.97',
-    './dashboard.js?v=6.97',
-    './app.js?v=6.97',
+    './base.css?v=6.98',
+    './stock.css?v=6.98',
+    './operacoes.css?v=6.98',
+    './admin.css?v=6.98',
+    './relatorios.css?v=6.98',
+    './icons.js?v=6.98',
+    './utils.js?v=6.98',
+    './auth.js?v=6.98',
+    './reports.js?v=6.98',
+    './stock.js?v=6.98',
+    './stockimport.js?v=6.98',
+    './backup.js?v=6.98',
+    './tools.js?v=6.98',
+    './settings.js?v=6.98',
+    './clientes.js?v=6.98',
+    './pat-map.js?v=6.98',
+    './pats.js?v=6.98',
+    './guias.js?v=6.98',
+    './encomendas.js?v=6.98',
+    './inventory.js?v=6.98',
+    './notas.js?v=6.98',
+    './dashboard.js?v=6.98',
+    './app.js?v=6.98',
     './icon-192.png',
     './icon-512.png',
 ];
