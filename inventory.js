@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// inventory.js — Gestão Armazém v6.80
+// inventory.js — Gestão Armazém v6.99
 // Inventário Guiado v2: seleção de zonas, navegação passo a passo, pesquisa
 // inline, gravação parcial/retoma (/inv-resume, 72h), revisão e exportação
 // para Excel / Email.
@@ -50,8 +50,21 @@ let _invChanges   = {};        // { id: newQty } — confirmados
 let _invSkipped   = new Set(); // ids saltados
 let _invOptions   = { zones: null, skipZeros: false }; // null = todas as zonas
 let _invLastData  = null;      // snapshot dos dados no início (para o Excel)
+let _invZoneMap   = new Map(); // zona -> array de { id, item, idx } para lookup O(1)
+
+function _invRebuildZoneIndex() {
+    _invZoneMap = new Map();
+    for (let idx = 0; idx < _invItems.length; idx++) {
+        const [id, item] = _invItems[idx];
+        const z = (item?.localizacao || '').trim().toUpperCase() || 'SEM LOCAL';
+        let arr = _invZoneMap.get(z);
+        if (!arr) { arr = []; _invZoneMap.set(z, arr); }
+        arr.push({ id, item, idx });
+    }
+}
 
 async function startInventory() {
+    if (!requireManagerAccess()) return;
     const data = await fetchCollection('stock', true);
     if (!data || Object.keys(data).length === 0) {
         showToast('Sem produtos para inventariar', 'error'); return;
@@ -173,8 +186,6 @@ async function _startInvWithOptions(zones, skipZeros, allZones = true) {
     if (!data) return;
     _invLastData = { ...data };
 
-    const allChips  = document.querySelectorAll('.inv-zone-chip');
-
     _invOptions = { zones, skipZeros, allZones };
 
     _invItems = Object.entries(data)
@@ -200,6 +211,7 @@ async function _startInvWithOptions(zones, skipZeros, allZones = true) {
     _invIdx     = 0;
     _invChanges = {};
     _invSkipped = new Set();
+    _invRebuildZoneIndex();
 
     modalOpen('inv-modal');
     focusModal('inv-modal');
@@ -218,6 +230,7 @@ function _resumeInventory(saved) {
     if (!_invLastData) {
         fetchCollection('stock', false).then(d => { if (d) _invLastData = { ...d }; });
     }
+    _invRebuildZoneIndex();
     modalOpen('inv-modal');
     focusModal('inv-modal');
     _renderInvStep();
@@ -238,10 +251,9 @@ function _renderInvStep() {
     // Zone progress: "Zona 201-001A — 4 de 12"
     const zonaEl = $id('inv-zone-progress');
     if (zonaEl) {
-        const zona = (item.localizacao||'').trim().toUpperCase() || 'SEM LOCAL';
-        const zonaItems = _invItems.filter(([,p]) => (p.localizacao||'').trim().toUpperCase() === zona || (zona === 'SEM LOCAL' && !(p.localizacao||'').trim()));
-        const zonaIdx   = zonaItems.findIndex(([i]) => i === id);
-        // zona vem de Firebase (localização) — escapar para evitar injection.
+        const zona = (item.localizacao || '').trim().toUpperCase() || 'SEM LOCAL';
+        const zonaItems = _invZoneMap.get(zona) || [];
+        const zonaIdx   = zonaItems.findIndex(e => e.id === id);
         zonaEl.innerHTML = `<strong>${escapeHtml(zona)}</strong> — ${zonaIdx + 1} de ${zonaItems.length}`;
     }
 
@@ -286,19 +298,12 @@ function _renderInvStep() {
     // Quantidade: usa valor já confirmado se existir, senão o original
     const currentVal = _invChanges[id] !== undefined ? _invChanges[id] : (item.quantidade || 0);
     const qtyInput   = $id('inv-qtd');
-    qtyInput.value   = currentVal;
-    qtyInput.focus();
-    qtyInput.select();
-
-    // Enter = Confirmar (fix bug UX mobile — substitui listener anterior para evitar duplicados)
-    const newInput = qtyInput.cloneNode(true);
-    qtyInput.parentNode.replaceChild(newInput, qtyInput);
-    newInput.value = currentVal;
-    newInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); invConfirm(); }
-    });
-    newInput.focus();
-    newInput.select();
+    if (qtyInput) {
+        qtyInput.value     = currentVal;
+        qtyInput.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); invConfirm(); } };
+        qtyInput.focus();
+        qtyInput.select();
+    }
 
     // Mostra a quantidade original do sistema como referência
     const origEl = $id('inv-orig-qty');
@@ -343,60 +348,59 @@ function invPrev() {
 }
 
 function closeInventory() {
+    _closeInvSavePartial();
     modalClose('inv-modal');
     invSearchClear();
     // Progresso guardado — não apaga para possível retoma
 }
 
-// ── Pesquisa inline no inventário ────────────────────────────────────────────
+// ── Pesquisa inline no inventário (debounced + lookup O(1) por zona) ─────────
+const _debouncedInvSearch = _debounce(q => _runInvSearch(q), 180);
+
 function invSearchInput(q) {
     const clearBtn = $id('inv-search-clear');
-    const results  = $id('inv-search-results');
-    if (!q.trim()) { invSearchClear(); return; }
+    if (!q || !q.trim()) { invSearchClear(); return; }
     if (clearBtn) clearBtn.style.display = 'flex';
+    _debouncedInvSearch(q);
+}
+
+function _runInvSearch(q) {
+    const results = $id('inv-search-results');
+    if (!results) return;
+    const term = String(q || '').trim().toLowerCase();
+    if (!term) { invSearchClear(); return; }
+
     results.style.display = 'flex';
     results.innerHTML = '';
 
-    const term = q.trim().toLowerCase();
-    // Produto actual para referência de zona
-    const [curId, curItem] = _invItems[_invIdx] || [];
-    const curZona = (curItem?.localizacao||'').trim().toUpperCase();
-
-    // Encontrar matches (ref ou nome)
-    const matches = _invItems
-        .map(([id, item], idx) => ({ id, item, idx }))
-        .filter(({ item }) =>
-            (item.codigo||'').toLowerCase().includes(term) ||
-            (item.nome||'').toLowerCase().includes(term)
-        )
-        .slice(0, 6);
+    // Encontrar matches (ref ou nome) — pára aos 6 primeiros sem mapear toda a lista
+    const matches = [];
+    for (let idx = 0; idx < _invItems.length && matches.length < 6; idx++) {
+        const [id, item] = _invItems[idx];
+        if ((item.codigo || '').toLowerCase().includes(term) ||
+            (item.nome   || '').toLowerCase().includes(term)) {
+            matches.push({ id, item, idx });
+        }
+    }
 
     if (matches.length === 0) {
         results.innerHTML = '<div style="font-size:0.82rem;color:var(--text-muted);padding:8px 0;text-align:center">Sem resultados</div>';
         return;
     }
 
+    const frag = document.createDocumentFragment();
     matches.forEach(({ id, item, idx }) => {
-        const zona      = (item.localizacao||'').trim().toUpperCase() || 'SEM LOCAL';
+        const zona      = (item.localizacao || '').trim().toUpperCase() || 'SEM LOCAL';
         const isCurrent = idx === _invIdx;
-        const isConfirmed = _invChanges[id] !== undefined;
 
         const card = $el('div');
         card.className = 'inv-search-result' + (isCurrent ? ' inv-search-current' : '');
 
-        // Header: ref + zona
         const hdr = $el('div', { className: 'inv-search-result-header' });
-        const ref = $el('span', { className: 'inv-search-result-ref' });
-        ref.textContent = item.codigo || '—';
-        const zonaBadge = $el('span', { className: 'inv-search-result-zona' });
-        zonaBadge.textContent = zona;
-        hdr.appendChild(ref); hdr.appendChild(zonaBadge);
+        hdr.appendChild($el('span', { className: 'inv-search-result-ref',  textContent: item.codigo || '—' }));
+        hdr.appendChild($el('span', { className: 'inv-search-result-zona', textContent: zona }));
 
-        // Nome
-        const nome = $el('div', { className: 'inv-search-result-nome' });
-        nome.textContent = item.nome || id;
-
-        // Acções
+        const nome = $el('div', { className: 'inv-search-result-nome', textContent: item.nome || id });
         const acts = $el('div', { className: 'inv-search-result-actions' });
 
         if (!isCurrent) {
@@ -404,39 +408,40 @@ function invSearchInput(q) {
             btnGoto.onclick = () => _invSearchJumpTo(idx);
 
             const btnOnly = $el('button', { className: 'inv-search-btn-only', textContent: 'Confirmar só este' });
-            btnOnly.onclick = () => _invSearchConfirmOnly(id, item);
+            btnOnly.onclick = () => _invSearchConfirmOnly(id, item, card);
 
             acts.appendChild(btnGoto); acts.appendChild(btnOnly);
         } else {
-            const lbl = $el('span');
+            const lbl = $el('span', { textContent: '← Produto actual' });
             lbl.style.cssText = 'font-size:0.75rem;color:var(--primary);font-weight:700;padding:4px 0';
-            lbl.textContent = '← Produto actual';
             acts.appendChild(lbl);
         }
 
-        // Contexto: outros produtos da mesma zona (até 3)
-        const zonaNeighbours = _invItems
-            .map(([i, p], ni) => ({ i, p, ni }))
-            .filter(({ i, p }) => i !== id && (p.localizacao||'').trim().toUpperCase() === zona)
-            .slice(0, 3);
+        card.appendChild(hdr); card.appendChild(nome); card.appendChild(acts);
+
+        // Contexto: até 3 outros produtos da mesma zona via _invZoneMap (O(1))
+        const zonaList = _invZoneMap.get(zona) || [];
+        const zonaNeighbours = [];
+        for (let k = 0; k < zonaList.length && zonaNeighbours.length < 3; k++) {
+            if (zonaList[k].id !== id) zonaNeighbours.push(zonaList[k]);
+        }
 
         if (zonaNeighbours.length > 0) {
             const ctx = $el('div', { className: 'inv-search-result-ctx' });
-            zonaNeighbours.forEach(({ i, p, ni }) => {
+            zonaNeighbours.forEach(({ id: nid, item: p, idx: ni }) => {
                 const row = $el('div');
                 row.className = 'inv-search-ctx-row' + (ni === _invIdx ? ' ctx-current' : '');
-                const confirmed = _invChanges[i] !== undefined;
-                row.innerHTML = `<span>${escapeHtml(p.codigo || '—')} · ${escapeHtml((p.nome||'').slice(0,22))}</span>`
-                    + `<span style="color:${confirmed?'var(--success)':'var(--text-muted)'}">${confirmed ? '✓' : '–'}</span>`;
+                const confirmed = _invChanges[nid] !== undefined;
+                row.innerHTML = `<span>${escapeHtml(p.codigo || '—')} · ${escapeHtml((p.nome || '').slice(0, 22))}</span>`
+                    + `<span style="color:${confirmed ? 'var(--success)' : 'var(--text-muted)'}">${confirmed ? '✓' : '–'}</span>`;
                 ctx.appendChild(row);
             });
-            card.appendChild(hdr); card.appendChild(nome); card.appendChild(acts); card.appendChild(ctx);
-        } else {
-            card.appendChild(hdr); card.appendChild(nome); card.appendChild(acts);
+            card.appendChild(ctx);
         }
 
-        results.appendChild(card);
+        frag.appendChild(card);
     });
+    results.appendChild(frag);
 }
 
 function invSearchClear() {
@@ -454,44 +459,57 @@ function _invSearchJumpTo(idx) {
     _renderInvStep();
 }
 
-function _invSearchConfirmOnly(id, item) {
-    const inp = $id('inv-search-input');
-    // Abre modal rápido de confirmação para este produto
-    openConfirmModal({
-        title: `Confirmar ${item.codigo || id}`,
-        desc: `Quantidade actual de "${item.nome || id}"? (Sistema: ${item.quantidade || 0})`,
-        type: 'confirm', okLabel: 'Confirmar',
-        onConfirm: () => {
-            const val = parseFloat($id('inv-qtd')?.value);
-            if (!isNaN(val) && val >= 0) {
-                _invChanges[id] = val;
-                _invSkipped.delete(id);
-                _invSaveResume();
-                showToast(`${item.codigo || id} confirmado`);
-                invSearchClear();
-            }
-        },
+function _invSearchConfirmOnly(id, item, cardEl) {
+    // Confirmação rápida inline no próprio resultado (sem 2.º modal nem colisão de ID #inv-qtd)
+    if (!cardEl) return;
+    document.querySelectorAll('#inv-search-results .inv-search-inline-confirm').forEach(el => el.remove());
+
+    const bar = $el('div', { className: 'inv-search-inline-confirm' });
+    const qInput = $el('input', {
+        type: 'number',
+        className: 'inv-search-inline-input',
+        min: '0',
+        step: 'any',
+        value: String(_invChanges[id] !== undefined ? _invChanges[id] : (item.quantidade || 0)),
     });
-    // Injecta input no slot dedicado do modal
-    const slot = $id('confirm-modal-slot');
-    if (slot) {
-        const qInput = $el('input');
-        qInput.type = 'number'; qInput.min = '0'; qInput.step = 'any';
-        qInput.value = _invChanges[id] !== undefined ? _invChanges[id] : (item.quantidade || 0);
-        qInput.className = 'inv-qty-input';
-        qInput.id = 'inv-qtd';
-        qInput.style.cssText = 'width:100%;text-align:center';
-        qInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $id('confirm-modal-ok').click(); }});
-        slot.appendChild(qInput);
-        setTimeout(() => { qInput.focus(); qInput.select(); }, 50);
-    }
+    qInput.setAttribute('inputmode', 'decimal');
+    qInput.setAttribute('aria-label', `Quantidade de ${item.codigo || id}`);
+
+    const doApply = () => {
+        const val = parseFloat(qInput.value);
+        if (isNaN(val) || val < 0) { showToast('Quantidade inválida', 'error'); qInput.focus(); return; }
+        _invChanges[id] = val;
+        _invSkipped.delete(id);
+        _invSaveResume();
+        showToast(`${item.codigo || id} confirmado (${val})`);
+        invSearchClear();
+    };
+
+    const okBtn = $el('button', { type: 'button', className: 'inv-search-inline-ok', textContent: 'Confirmar ✓' });
+    okBtn.addEventListener('click', doApply);
+
+    const cancelBtn = $el('button', { type: 'button', className: 'inv-search-inline-cancel' });
+    cancelBtn.setAttribute('aria-label', 'Cancelar');
+    cancelBtn.innerHTML = ico('close', { size: 13, strokeWidth: 2.2 });
+    cancelBtn.addEventListener('click', () => bar.remove());
+
+    qInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter')  { e.preventDefault(); doApply(); }
+        if (e.key === 'Escape') { e.preventDefault(); bar.remove(); }
+    });
+
+    bar.appendChild(qInput);
+    bar.appendChild(okBtn);
+    bar.appendChild(cancelBtn);
+    cardEl.appendChild(bar);
+    setTimeout(() => { qInput.focus(); qInput.select(); }, 30);
 }
 
-// ── Guardar progresso parcial ─────────────────────────────────────────────────
+// ── Guardar progresso parcial (inline dentro de #inv-modal, sem 2.º modal) ───
 function _openInvSavePartial() {
     const confirmed = Object.keys(_invChanges).length;
     const skipped   = _invSkipped.size;
-    const remaining = _invItems.length - confirmed - skipped;
+    const remaining = Math.max(0, _invItems.length - confirmed - skipped);
 
     const statsEl = $id('inv-partial-stats');
     if (statsEl) {
@@ -509,26 +527,31 @@ function _openInvSavePartial() {
                 <span class="inv-partial-stat-lbl">Por fazer</span>
             </div>`;
     }
-    modalOpen('inv-partial-modal');
-    focusModal('inv-partial-modal');
+    const panel = $id('inv-partial-inline');
+    const card  = document.querySelector('#inv-modal .inv-card');
+    if (panel) { panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false'); }
+    if (card)  card.classList.add('is-partial-open');
+}
+
+function _closeInvSavePartial() {
+    const panel = $id('inv-partial-inline');
+    const card  = document.querySelector('#inv-modal .inv-card');
+    if (panel) { panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); }
+    if (card)  card.classList.remove('is-partial-open');
 }
 
 // Guarda progresso no Firebase (já está guardado incrementalmente) e sai para o menu
 async function invSaveAndExit() {
-    // Força um último save para garantir que está actualizado
     await _invSaveResume();
-    // Fecha todos os modais do inventário
-    modalClose('inv-partial-modal');
+    _closeInvSavePartial();
     modalClose('inv-modal');
     invSearchClear();
     showToast('Progresso guardado — podes retomar em qualquer dispositivo', 'success');
 }
 
 async function exportInventoryPartialEmail() {
-    // Guarda no Firebase antes de exportar
     await _invSaveResume();
-    modalClose('inv-partial-modal');
-    // Fecha o inventário
+    _closeInvSavePartial();
     modalClose('inv-modal');
     invSearchClear();
     await exportInventoryEmail(true); // true = parcial
@@ -549,9 +572,7 @@ function _finishInventory() {
 }
 
 function _openInvReview(changed, data) {
-    const total     = _invItems.length;
     const confirmed = Object.keys(_invChanges).length;
-    const skipped   = _invSkipped.size;
 
     const descEl = $id('inv-review-desc');
     descEl.textContent = changed.length === 0
@@ -615,6 +636,7 @@ function invReviewBack() {
 }
 
 async function invReviewConfirm() {
+    if (!requireManagerAccess()) return;
     modalClose('inv-review-modal');
 
     const data    = cache.stock.data || {};
@@ -651,6 +673,7 @@ async function invReviewConfirm() {
         invalidateCache('stock');
     }
 
+    if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
     renderList(window._searchInputEl?.value || '', true);
     renderDashboard();
 
@@ -812,7 +835,7 @@ function _buildInventoryWorkbook() {
     return wb;
 }
 
-// ── Inventário Resume — Firebase /inv-resume/shared (72h TTL) ──────────────
+// ── Inventário Resume — Firebase /inv-resume/{user} (72h TTL) ──────────────
 // Caminho único partilhado — não depende do dispositivo nem do username em localStorage
 const INV_RESUME_FIREBASE_TTL = 72 * 60 * 60 * 1000; // 72 horas em ms
 
@@ -837,14 +860,14 @@ async function _invSaveResume() {
         });
         const url = await authUrl(_invResumeUrl());
         // await o fetch — garante que os dados chegaram ao Firebase antes de continuar
-        await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: payload });
+        await _fetchWithTimeout(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: payload }, 15000);
     } catch (e) { console.warn('invSaveResume:', e); }
 }
 
 async function _invLoadResume() {
     try {
         const url = await authUrl(_invResumeUrl());
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) {
             console.warn('invLoadResume: resposta', res.status, res.statusText);
             return null;
@@ -867,6 +890,6 @@ async function _invLoadResume() {
 async function _invClearResume() {
     try {
         const url = await authUrl(_invResumeUrl());
-        fetch(url, { method: 'DELETE' }).catch(() => {});
-    } catch (_e) {}
+        _fetchWithTimeout(url, { method: 'DELETE' }, 12000).catch(e => console.warn('[Inv] limpar retoma:', e?.message));
+    } catch (e) { console.warn('[Inv] limpar retoma auth:', e?.message); }
 }

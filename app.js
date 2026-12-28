@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v6.98
+// app.js — Gestão Armazém v6.99
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -706,23 +706,31 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key !== 'Escape') return;
         const modals = [
             { id: 'confirm-modal',       close: closeConfirmModal },
-            { id: 'enc-entrada-modal',   close: () => modalClose('enc-entrada-modal') },
             { id: 'pat-refs-modal',      close: closePatRefsModal },
             { id: 'levantar-modal',      close: closeLevantarModal },
             { id: 'pat-modal',           close: closePatModal },
             { id: 'pat-detail-modal',    close: () => modalClose('pat-detail-modal') },
             { id: 'enc-modal',           close: closeEncModal },
-            { id: 'enc-detail-modal',    close: () => modalClose('enc-detail-modal') },
+            { id: 'enc-detail-modal',    close: () => {
+                if ($id('enc-delete-confirm')?.classList.contains('open')) { cancelDeleteEncomenda(); return; }
+                if ($id('enc-inline-box')) { _closeEncInlineEntrada(); return; }
+                closeEncDetail();
+            } },
             { id: 'guia-modal',          close: closeGuiaModal },
-            { id: 'guia-detail-modal',   close: () => modalClose('guia-detail-modal') },
+            { id: 'guia-detail-modal',   close: () => {
+                if ($id('guia-delete-confirm')?.classList.contains('open')) { cancelDeleteGuia(); return; }
+                closeGuiaDetail();
+            } },
             { id: 'worker-modal',        close: () => modalClose('worker-modal') },
             { id: 'edit-modal',          close: () => modalClose('edit-modal') },
             { id: 'switch-role-modal',   close: () => modalClose('switch-role-modal') },
             { id: 'history-modal',       close: () => modalClose('history-modal') },
             { id: 'dup-modal',           close: () => modalClose('dup-modal') },
-            { id: 'inv-partial-modal',   close: () => modalClose('inv-partial-modal') },
             { id: 'inv-setup-modal',     close: closeInvSetup },
-            { id: 'inv-modal',           close: closeInventory },
+            { id: 'inv-modal',           close: () => {
+                if ($id('inv-partial-inline')?.classList.contains('open')) { _closeInvSavePartial(); return; }
+                closeInventory();
+            } },
             { id: 'inv-review-modal',    close: invReviewBack },
             { id: 'inv-result-modal',    close: () => modalClose('inv-result-modal') },
             { id: 'timeline-modal',      close: () => modalClose('timeline-modal') },
@@ -1093,8 +1101,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v6.98';
-const SW_SCRIPT_URL = 'sw.js?v=6.98';
+const SW_EXPECTED_VERSION = 'hiperfrio-v6.99';
+const SW_SCRIPT_URL = 'sw.js?v=6.99';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

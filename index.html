@@ -15,11 +15,12 @@
     <link rel="preconnect" href="https://stock-f477e-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="base.css?v=6.98">
-    <link rel="stylesheet" href="stock.css?v=6.98">
-    <link rel="stylesheet" href="operacoes.css?v=6.98">
-    <link rel="stylesheet" href="admin.css?v=6.98">
-    <link rel="stylesheet" href="relatorios.css?v=6.98">
+    <link rel="stylesheet" href="base.css?v=6.99">
+    <link rel="stylesheet" href="stock.css?v=6.99">
+    <link rel="stylesheet" href="operacoes.css?v=6.99">
+    <link rel="stylesheet" href="admin.css?v=6.99">
+    <link rel="stylesheet" href="drawers.css?v=6.99">
+    <link rel="stylesheet" href="relatorios.css?v=6.99">
 </head>
 <body>
 
@@ -106,7 +107,7 @@
                     <div class="ls-btn-spinner hidden" id="ls-spinner"></div>
                 </button>
             </form>
-            <div class="ls-version">v6.98 · Gestão Armazém</div>
+            <div class="ls-version">v6.99 · Gestão Armazém</div>
         </div>
     </div>
 
@@ -1421,34 +1422,41 @@
                 <button onclick="invConfirm()" class="inv-btn-confirm">Confirmar ✓</button>
             </div>
 
+            <!-- Painel inline: guardar progresso parcial (sem 2.º modal) -->
+            <div id="inv-partial-inline" class="inv-partial-inline" aria-hidden="true">
+                <div class="inv-partial-inline-hdr">
+                    <h3 class="inv-partial-inline-title">
+                        <span data-ico="save" data-size="16" data-stroke="2"></span>
+                        Guardar progresso
+                    </h3>
+                    <button type="button" class="drawer-close-btn" onclick="_closeInvSavePartial()" aria-label="Voltar ao inventário">
+                        <span data-ico="close" data-size="15" data-stroke="2.2"></span>
+                    </button>
+                </div>
+                <p class="inv-partial-inline-desc">Guardado automaticamente. Podes retomar em qualquer dispositivo nas próximas 72h.</p>
+                <div id="inv-partial-stats" class="inv-partial-stats"></div>
+                <div class="inv-partial-inline-btns">
+                    <button type="button" class="btn-primary" onclick="invSaveAndExit()">
+                        <span data-ico="save" data-size="16" data-stroke="2"></span>
+                        Guardar e Sair
+                    </button>
+                    <button type="button" class="btn-primary inv-email-btn" onclick="exportInventoryPartialEmail()">
+                        <span data-ico="mail" data-size="16" data-stroke="2"></span>
+                        Guardar, Sair e Enviar Email
+                    </button>
+                    <button type="button" class="btn-cancel" onclick="_closeInvSavePartial()">Continuar inventário</button>
+                </div>
+            </div>
+
             <!-- Footer links -->
             <div class="inv-footer-links">
-                <button onclick="_openInvSavePartial()" class="inv-footer-btn">
+                <button type="button" onclick="_openInvSavePartial()" class="inv-footer-btn">
                     <span data-ico="save" data-size="13" data-stroke="2.1"></span>
                     Guardar progresso parcial
                 </button>
-                <button onclick="closeInventory()" class="inv-footer-btn inv-footer-btn-danger">Cancelar inventário</button>
+                <button type="button" onclick="closeInventory()" class="inv-footer-btn inv-footer-btn-danger">Cancelar inventário</button>
             </div>
 
-        </div>
-    </div>
-
-    <!-- Modal: Inventário — guardar parcial -->
-    <div id="inv-partial-modal" class="modal-overlay" role="dialog" aria-modal="true">
-        <div class="modal-content modal-content-wide">
-            <div class="modal-icon"><span data-ico="save" data-size="18" data-stroke="2"></span></div>
-            <h3>Guardar Progresso</h3>
-            <p class="modal-desc">Progresso guardado automaticamente. Podes retomar em qualquer dispositivo nas próximas 72h.</p>
-            <div id="inv-partial-stats" class="inv-partial-stats"></div>
-            <button class="btn-primary" onclick="invSaveAndExit()" style="margin-top:12px">
-                <span data-ico="save" data-size="17" data-stroke="2"></span>
-                Guardar e Sair
-            </button>
-            <button class="btn-primary inv-email-btn" onclick="exportInventoryPartialEmail()" style="margin-top:6px">
-                <span data-ico="mail" data-size="17" data-stroke="2"></span>
-                Guardar, Sair e Enviar Email
-            </button>
-            <button class="btn-cancel" onclick="modalClose('inv-partial-modal')" style="margin-top:6px">Continuar inventário</button>
         </div>
     </div>
 
@@ -1733,21 +1741,33 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════
-         MODAL: Detalhe / Dar Entrada
+         DRAWER: Detalhe Encomenda + Entrada Inline (sem 2.º modal)
     ═══════════════════════════════════════════════════════════════ -->
-    <div id="enc-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
-        <div class="modal-content enc-detail-content">
-            <div class="modal-header">
-                <span class="modal-icon"><span data-ico="box" data-size="18" data-stroke="2"></span></span>
-                <div>
+    <div id="enc-detail-modal" class="modal-overlay drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="enc-detail-title" onclick="if(event.target===this)closeEncDetail()">
+        <div class="modal-content enc-detail-content drawer-panel">
+            <div class="drawer-header">
+                <span class="drawer-header-icon"><span data-ico="box" data-size="18" data-stroke="2"></span></span>
+                <div class="drawer-header-meta">
                     <h3 id="enc-detail-title" class="modal-title"></h3>
                     <div id="enc-detail-sub" class="enc-detail-sub"></div>
                 </div>
+                <button type="button" class="drawer-close-btn" onclick="closeEncDetail()" aria-label="Fechar">
+                    <span data-ico="close" data-size="16" data-stroke="2.2"></span>
+                </button>
             </div>
-            <div id="enc-detail-linhas" class="enc-detail-linhas"></div>
-            <div class="modal-footer" style="justify-content:flex-end;gap:8px">
-                <button class="btn-cancel" onclick="modalClose('enc-detail-modal')">Fechar</button>
-                <button class="btn-danger" id="enc-detail-delete-btn" onclick="deleteEncomenda()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
+            <div id="enc-detail-linhas" class="enc-detail-linhas drawer-body"></div>
+            <div class="drawer-footer">
+                <div id="enc-delete-confirm" class="drawer-del-confirm" aria-hidden="true">
+                    <div id="enc-delete-confirm-msg" class="drawer-del-confirm-msg"></div>
+                    <div class="drawer-del-confirm-actions">
+                        <button type="button" class="drawer-del-btn-cancel" onclick="cancelDeleteEncomenda()">Cancelar</button>
+                        <button type="button" id="enc-delete-confirm-btn" class="drawer-del-btn-ok" onclick="confirmDeleteEncomenda()">Apagar encomenda</button>
+                    </div>
+                </div>
+                <div class="drawer-footer-row" id="enc-footer-actions">
+                    <button type="button" class="btn-danger" id="enc-detail-delete-btn" onclick="deleteEncomenda()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
+                    <button type="button" class="btn-cancel" onclick="closeEncDetail()">Fechar</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1802,46 +1822,33 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════
-         MODAL: Detalhe Guia — recolha de materiais
+         DRAWER: Detalhe Guia — recolha de materiais (sem 2.º modal)
     ═══════════════════════════════════════════════════════════════ -->
-    <div id="guia-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
-        <div class="modal-content enc-detail-content">
-            <div class="modal-header">
-                <span class="modal-icon"><span data-ico="file-text" data-size="18" data-stroke="2"></span></span>
-                <div>
+    <div id="guia-detail-modal" class="modal-overlay drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="guia-detail-title" onclick="if(event.target===this)closeGuiaDetail()">
+        <div class="modal-content enc-detail-content drawer-panel">
+            <div class="drawer-header">
+                <span class="drawer-header-icon"><span data-ico="file-text" data-size="18" data-stroke="2"></span></span>
+                <div class="drawer-header-meta">
                     <h3 id="guia-detail-title" class="modal-title"></h3>
                     <div id="guia-detail-sub" class="enc-detail-sub"></div>
                 </div>
+                <button type="button" class="drawer-close-btn" onclick="closeGuiaDetail()" aria-label="Fechar">
+                    <span data-ico="close" data-size="16" data-stroke="2.2"></span>
+                </button>
             </div>
-            <div id="guia-detail-linhas" class="enc-detail-linhas"></div>
-            <div class="modal-footer" style="justify-content:flex-end;gap:8px">
-                <button class="btn-cancel" onclick="modalClose('guia-detail-modal')">Fechar</button>
-                <button class="btn-danger" onclick="deleteGuia()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Mini-modal: dar entrada quantidade ─────────────────────── -->
-    <div id="enc-entrada-modal" class="modal-overlay" role="dialog" aria-modal="true">
-        <div class="modal-content" style="max-width:320px">
-            <div class="modal-header">
-                <span class="modal-icon">✓</span>
-                <h3 class="modal-title">Dar Entrada</h3>
-            </div>
-            <div style="padding:16px 20px">
-                <div id="enc-entrada-desc" style="font-size:0.82rem;color:var(--text-muted);margin-bottom:12px"></div>
-                <label class="enc-label">Quantidade recebida agora</label>
-                <input id="enc-entrada-qty" class="blue-input" type="number" min="0" step="1" style="font-size:1.1rem;text-align:center" oninput="_encUpdateEntradaStockInfo()">
-                <div id="enc-entrada-info" style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;text-align:center"></div>
-                <label class="enc-stock-check" id="enc-entrada-stock-wrap">
-                    <input type="checkbox" id="enc-entrada-stock" checked onchange="_encUpdateEntradaStockInfo()">
-                    <span>Adicionar ao stock</span>
-                </label>
-                <div id="enc-entrada-stock-info" class="enc-stock-info"></div>
-            </div>
-            <div class="modal-footer">
-                <button class="btn-cancel" onclick="modalClose('enc-entrada-modal')">Cancelar</button>
-                <button class="btn-primary" onclick="confirmarEntrada()">✓ Confirmar entrada</button>
+            <div id="guia-detail-linhas" class="enc-detail-linhas drawer-body"></div>
+            <div class="drawer-footer">
+                <div id="guia-delete-confirm" class="drawer-del-confirm" aria-hidden="true">
+                    <div id="guia-delete-confirm-msg" class="drawer-del-confirm-msg"></div>
+                    <div class="drawer-del-confirm-actions">
+                        <button type="button" class="drawer-del-btn-cancel" onclick="cancelDeleteGuia()">Cancelar</button>
+                        <button type="button" id="guia-delete-confirm-btn" class="drawer-del-btn-ok" onclick="confirmDeleteGuia()">Apagar guia</button>
+                    </div>
+                </div>
+                <div class="drawer-footer-row" id="guia-footer-actions">
+                    <button type="button" class="btn-danger" onclick="deleteGuia()" data-manager-only><span data-ico="trash" data-size="15" data-stroke="2"></span> Apagar</button>
+                    <button type="button" class="btn-cancel" onclick="closeGuiaDetail()">Fechar</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1927,23 +1934,23 @@
     <!-- Chart.js, Leaflet + MarkerCluster são carregados sob demanda por loadChart() e loadLeaflet() em utils.js -->
     <!-- Módulos extraídos — Fase 1+2+3+4 da modularização -->
     <!-- ORDEM OBRIGATÓRIA: icons → utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
-    <script defer src="icons.js?v=6.98"></script>
-    <script defer src="utils.js?v=6.98"></script>
-    <script defer src="auth.js?v=6.98"></script>
-    <script defer src="reports.js?v=6.98"></script>
-    <script defer src="stock.js?v=6.98"></script>
-    <script defer src="stockimport.js?v=6.98"></script>
-    <script defer src="backup.js?v=6.98"></script>
-    <script defer src="tools.js?v=6.98"></script>
-    <script defer src="settings.js?v=6.98"></script>
-    <script defer src="clientes.js?v=6.98"></script>
-    <script defer src="pat-map.js?v=6.98"></script>
-    <script defer src="pats.js?v=6.98"></script>
-    <script defer src="guias.js?v=6.98"></script>
-    <script defer src="encomendas.js?v=6.98"></script>
-    <script defer src="inventory.js?v=6.98"></script>
-    <script defer src="notas.js?v=6.98"></script>
-    <script defer src="dashboard.js?v=6.98"></script>
-    <script defer src="app.js?v=6.98"></script>
+    <script defer src="icons.js?v=6.99"></script>
+    <script defer src="utils.js?v=6.99"></script>
+    <script defer src="auth.js?v=6.99"></script>
+    <script defer src="reports.js?v=6.99"></script>
+    <script defer src="stock.js?v=6.99"></script>
+    <script defer src="stockimport.js?v=6.99"></script>
+    <script defer src="backup.js?v=6.99"></script>
+    <script defer src="tools.js?v=6.99"></script>
+    <script defer src="settings.js?v=6.99"></script>
+    <script defer src="clientes.js?v=6.99"></script>
+    <script defer src="pat-map.js?v=6.99"></script>
+    <script defer src="pats.js?v=6.99"></script>
+    <script defer src="guias.js?v=6.99"></script>
+    <script defer src="encomendas.js?v=6.99"></script>
+    <script defer src="inventory.js?v=6.99"></script>
+    <script defer src="notas.js?v=6.99"></script>
+    <script defer src="dashboard.js?v=6.99"></script>
+    <script defer src="app.js?v=6.99"></script>
 </body>
 </html>

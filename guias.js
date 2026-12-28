@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// guias.js — Hiperfrio v6.64
+// guias.js — Gestão Armazém v6.99
 // Guias Técnicos: separação de material para técnicos.
 //
 // Fluxo: pendente → (todas linhas recolhidas) → separado → (30 dias) → histórico
@@ -51,7 +51,7 @@ async function _fetchGuias(force = false) {
     }
     try {
         const url = await authUrl(`${GUIAS_URL}.json`);
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) throw new Error(res.status);
         _guiasCache.data = (await res.json()) || {};
         _guiasCache.lastFetch = now;
@@ -70,16 +70,23 @@ async function _autoMoverParaHistorico() {
         g.status === 'separado' && g.separadoEm && (agora - g.separadoEm) > GUIAS_HIST_TTL_MS
     );
     if (!candidatas.length) return;
-    for (const [id, g] of candidatas) {
-        try {
-            await apiFetch(`${GUIAS_URL}/${id}.json`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'historico' }),
-            });
-            g.status = 'historico';
-        } catch(e) {
-            console.warn('[Guias] auto-move falhou:', id, e?.message);
-        }
+    const updates = {};
+    candidatas.forEach(([id]) => { updates[`${id}/status`] = 'historico'; });
+    try {
+        await apiFetch(`${GUIAS_URL}.json`, { method: 'PATCH', body: JSON.stringify(updates) });
+        candidatas.forEach(([, g]) => { g.status = 'historico'; });
+    } catch (_ePatch) {
+        await Promise.allSettled(candidatas.map(async ([id, g]) => {
+            try {
+                await apiFetch(`${GUIAS_URL}/${id}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ status: 'historico' }),
+                });
+                g.status = 'historico';
+            } catch (e) {
+                console.warn('[Guias] auto-move falhou:', id, e?.message);
+            }
+        }));
     }
 }
 
@@ -354,6 +361,7 @@ async function updateGuiasCount() {
 
 // ─── Modal Nova Guia (manual) ─────────────────────────────────────────────────
 function openNovaGuia() {
+    if (!requireManagerAccess()) return;
     _guiasEditId = null;
     $id('guia-modal-title').textContent = 'Nova Guia';
     $id('guia-numero').value = '';
@@ -397,6 +405,7 @@ function guiaAddLinha(codigo = '', nome = '', qtd = '', unidade = 'un') {
 }
 
 async function saveGuia() {
+    if (!requireManagerAccess()) return;
     const numero  = $id('guia-numero').value.trim();
     const data    = $id('guia-data').value;
     const tecnico = $id('guia-tecnico').value.trim();
@@ -441,16 +450,24 @@ async function saveGuia() {
         showToast('Guia criada ✓', 'success');
         closeGuiaModal();
         renderGuias();
+        updateGuiasCount();
+        renderDashboard();
     } catch(e) {
         showToast('Erro ao guardar: ' + (e?.message || e), 'error');
     }
 }
 
-// ─── Modal Detalhe ───────────────────────────────────────────────────────────
+// ─── Drawer Detalhe (sem modais aninhados) ──────────────────────────────────
+function closeGuiaDetail() {
+    cancelDeleteGuia();
+    modalClose('guia-detail-modal');
+}
+
 function openGuiaDetail(id) {
     const g = _guiasCache.data?.[id];
     if (!g) return;
     _guiasEditId = id;
+    cancelDeleteGuia();
 
     const dataFmt = g.data ? g.data.split('-').reverse().join('/') : '—';
     $id('guia-detail-title').textContent = `Guia Nº ${g.numero || '—'}`;
@@ -501,14 +518,24 @@ function _renderGuiaDetailLinhas(g) {
         info.appendChild(nome);
 
         const btn = $el('button', { className: 'guia-detail-linha-btn' });
+        const canEditLine = g.status === 'pendente' && currentRole === 'manager';
         if (l.recolhido) {
             btn.className += ' recolhido';
             btn.innerHTML = SVG_CHECK + ' Recolhido';
-            btn.title = 'Toca para desfazer';
-            btn.onclick = () => toggleLinhaRecolhida(_guiasEditId, lid, false);
+            if (canEditLine) {
+                btn.title = 'Toca para desfazer';
+                btn.onclick = () => toggleLinhaRecolhida(_guiasEditId, lid, false);
+            }
         } else {
             btn.textContent = 'Recolher';
-            btn.onclick = () => toggleLinhaRecolhida(_guiasEditId, lid, true);
+            if (canEditLine) {
+                btn.onclick = () => toggleLinhaRecolhida(_guiasEditId, lid, true);
+            }
+        }
+        if (!canEditLine) {
+            btn.disabled = true;
+            btn.style.opacity = '0.65';
+            btn.style.cursor = 'default';
         }
 
         row.appendChild(info);
@@ -517,156 +544,153 @@ function _renderGuiaDetailLinhas(g) {
     });
 }
 
+const _guiasBusyLinhas = new Set();
+
 async function toggleLinhaRecolhida(gid, lid, makeRecolhido) {
+    if (!requireManagerAccess()) return;
     const g = _guiasCache.data?.[gid];
-    if (!g) return;
+    if (!g || g.status !== 'pendente') return;
     const l = g.linhas?.[lid];
     if (!l) return;
 
-    if (makeRecolhido) {
-        // ─── RECOLHER — ordem importa para minimizar duplo-decremento ─────
-        // Fluxo antigo: validar stock → PATCH stock → registar movimento →
-        // PATCH linha. Se o último PATCH falhava, linha aparecia não-recolhida
-        // e utilizador clicava outra vez → double-decrement.
-        //
-        // Fluxo novo:
-        //  1. Valida stock (só leitura — pode ser stale mas OK)
-        //  2. PATCH linha primeiro (bloqueia duplos cliques mesmo com falha a seguir)
-        //  3. PATCH stock + registar movimento (só se linha gravou)
-        //  4. Se stock falha, tenta desmarcar linha; se também falha, deixa
-        //     sinal visível (linha marcada sem stock descontado) em vez de
-        //     double-decrement silencioso.
+    const busyKey = `${gid}:${lid}`;
+    if (_guiasBusyLinhas.has(busyKey)) return;
+    _guiasBusyLinhas.add(busyKey);
 
-        // 1 — Procurar stock correspondente (sem mutar ainda)
-        const stockData = await fetchCollection('stock');
-        const stockEntry = Object.entries(stockData || {})
-            .find(([, it]) => (it.codigo || '').toUpperCase() === (l.codigo || '').toUpperCase());
+    let stockTouched = false;
+    try {
+        if (makeRecolhido) {
+            // 1 — Refrescar stock (se online) e procurar artigo por código normalizado
+            await fetchCollection('stock', navigator.onLine);
+            const found = findStockByCodigo(l.codigo);
 
-        let stockId = null, stockItem = null;
-        if (stockEntry) {
-            [stockId, stockItem] = stockEntry;
-            const disponivel = stockItem.quantidade || 0;
-            const necessario = l.quantidade || 0;
-            if (disponivel < necessario) {
-                showToast(`Stock insuficiente (${disponivel} disponíveis, ${necessario} pedidos)`, 'error');
+            let stockId = null, stockItem = null;
+            if (found.status === 'one') {
+                stockId   = found.id;
+                stockItem = found.item;
+                const disponivel = Number(stockItem.quantidade) || 0;
+                const necessario = Number(l.quantidade) || 0;
+                if (disponivel < necessario) {
+                    showToast(`Stock insuficiente (${disponivel} disponíveis, ${necessario} pedidos)`, 'error');
+                    return;
+                }
+            } else if (found.status === 'multi') {
+                showToast(`Referência "${l.codigo}" repetida no stock (${found.count} artigos) — linha marcada sem decrementar`, 'info');
+            } else {
+                showToast(`Produto "${l.codigo}" não existe em stock — linha marcada sem decrementar`, 'info');
+            }
+
+            // 2 — PATCH linha PRIMEIRO (bloqueia duplos cliques)
+            const ts = Date.now();
+            try {
+                await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ recolhido: true, recolhidoEm: ts }),
+                });
+            } catch(e) {
+                showToast('Erro ao guardar linha: ' + (e?.message || e), 'error');
                 return;
+            }
+
+            l.recolhido = true;
+            l.recolhidoEm = ts;
+
+            // 3 — Decremento atómico do stock (_commitStockDelta) + movimento
+            if (stockId && stockItem) {
+                const base       = Number(stockItem.quantidade) || 0;
+                const necessario = Number(l.quantidade) || 0;
+                try {
+                    const commit = await _commitStockDelta(stockId, base, base - necessario);
+                    if (cache.stock.data?.[stockId]) cache.stock.data[stockId].quantidade = commit.saved;
+                    if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
+                    stockTouched = true;
+                    const movido = Math.max(0, -commit.applied);
+                    if (movido > 0) {
+                        registarMovimento('saida_guia', stockId, stockItem.codigo, stockItem.nome, movido);
+                    }
+                } catch(e) {
+                    // 4 — Stock falhou → reverter linha
+                    console.warn('[Guias] stock PATCH falhou, a tentar reverter linha:', e?.message);
+                    try {
+                        await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ recolhido: false, recolhidoEm: null }),
+                        });
+                        l.recolhido = false;
+                        l.recolhidoEm = null;
+                        showToast('Erro ao decrementar stock — linha não foi marcada', 'error');
+                    } catch(_e2) {
+                        showToast('Erro ao guardar — verifica a linha manualmente', 'error');
+                    }
+                    _renderGuiaDetailLinhas(g);
+                    renderGuias();
+                    return;
+                }
             }
         } else {
-            // Sem stock correspondente — recolha apenas "marca" a linha
-            showToast(`Produto "${l.codigo}" não existe em stock — linha marcada sem decrementar`, 'info');
-        }
-
-        // 2 — PATCH linha PRIMEIRO (bloqueia re-cliques)
-        const ts = Date.now();
-        try {
-            await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
-                method: 'PATCH',
-                body: JSON.stringify({ recolhido: true, recolhidoEm: ts }),
-            });
-        } catch(e) {
-            showToast('Erro ao guardar linha: ' + (e?.message || e), 'error');
-            return;
-        }
-
-        // Actualizar cache local da linha
-        l.recolhido = true;
-        l.recolhidoEm = ts;
-
-        // 3 — PATCH stock + registar movimento (só se havia stock correspondente)
-        if (stockId && stockItem) {
-            const disponivel = stockItem.quantidade || 0;
-            const necessario = l.quantidade || 0;
-            const novaQtd = Math.max(0, disponivel - necessario);
+            // ─── UNDO — desmarcar linha + repor stock de forma atómica ────
             try {
-                await apiFetch(`${BASE_URL}/stock/${stockId}.json`, {
+                await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
                     method: 'PATCH',
-                    body: JSON.stringify({ quantidade: novaQtd }),
+                    body: JSON.stringify({ recolhido: false, recolhidoEm: null }),
                 });
-                if (cache.stock.data?.[stockId]) cache.stock.data[stockId].quantidade = novaQtd;
-                // Movimento só após stock confirmado
-                registarMovimento('saida_guia', stockId, stockItem.codigo, stockItem.nome, necessario);
             } catch(e) {
-                // 4 — Stock falhou. Tentar desmarcar linha para evitar estado ambíguo.
-                console.warn('[Guias] stock PATCH falhou, a tentar reverter linha:', e?.message);
-                try {
-                    await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ recolhido: false, recolhidoEm: null }),
-                    });
-                    l.recolhido = false;
-                    l.recolhidoEm = null;
-                    showToast('Erro ao decrementar stock — linha não foi marcada', 'error');
-                } catch(_e2) {
-                    // Estado inconsistente mas visível — linha marcada, stock intacto.
-                    // Melhor que double-decrement silencioso.
-                    showToast('Erro ao guardar — verifica a linha manualmente', 'error');
-                }
-                _renderGuiaDetailLinhas(g);
-                renderGuias();
+                showToast('Erro ao guardar linha: ' + (e?.message || e), 'error');
                 return;
             }
-        }
-    } else {
-        // ─── UNDO — repor stock + registar estorno ────────────────────────
-        // 1 — PATCH linha primeiro (desmarca)
-        try {
-            await apiFetch(`${GUIAS_URL}/${gid}/linhas/${lid}.json`, {
-                method: 'PATCH',
-                body: JSON.stringify({ recolhido: false, recolhidoEm: null }),
-            });
-        } catch(e) {
-            showToast('Erro ao guardar linha: ' + (e?.message || e), 'error');
-            return;
-        }
-        l.recolhido = false;
-        l.recolhidoEm = null;
+            l.recolhido = false;
+            l.recolhidoEm = null;
 
-        // 2 — Repor stock (se existir) + registar estorno para compensar o movimento original
-        const stockData = await fetchCollection('stock');
-        const stockEntry = Object.entries(stockData || {})
-            .find(([, it]) => (it.codigo || '').toUpperCase() === (l.codigo || '').toUpperCase());
-        if (stockEntry) {
-            const [stockId, stockItem] = stockEntry;
-            const novaQtd = (stockItem.quantidade || 0) + (l.quantidade || 0);
-            try {
-                await apiFetch(`${BASE_URL}/stock/${stockId}.json`, {
-                    method: 'PATCH',
-                    body: JSON.stringify({ quantidade: novaQtd }),
-                });
-                if (cache.stock.data?.[stockId]) cache.stock.data[stockId].quantidade = novaQtd;
-                // Estorno — movimento compensatório para o relatório não contar a saída original
-                registarMovimento('estorno_guia', stockId, stockItem.codigo, stockItem.nome, l.quantidade || 0);
-            } catch(e) {
-                console.warn('[Guias] falha ao repôr stock:', e?.message);
+            await fetchCollection('stock', navigator.onLine);
+            const found = findStockByCodigo(l.codigo);
+            if (found.status === 'one') {
+                const stockId   = found.id;
+                const stockItem = found.item;
+                const base      = Number(stockItem.quantidade) || 0;
+                const qtd       = Number(l.quantidade) || 0;
+                try {
+                    const commit = await _commitStockDelta(stockId, base, base + qtd);
+                    if (cache.stock.data?.[stockId]) cache.stock.data[stockId].quantidade = commit.saved;
+                    if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
+                    stockTouched = true;
+                    registarMovimento('estorno_guia', stockId, stockItem.codigo, stockItem.nome, qtd);
+                } catch(e) {
+                    console.warn('[Guias] falha ao repôr stock:', e?.message);
+                }
             }
         }
+
+        // Se todas as linhas estão recolhidas → guia passa a "separado" automaticamente
+        const todas = Object.values(g.linhas || {});
+        const todasRecolhidas = todas.length > 0 && todas.every(x => x.recolhido);
+
+        if (todasRecolhidas && g.status !== 'separado') {
+            g.status = 'separado';
+            g.separadoEm = Date.now();
+            try {
+                await apiFetch(`${GUIAS_URL}/${gid}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ status: 'separado', separadoEm: g.separadoEm }),
+                });
+                showToast('Guia separada ✓', 'success');
+            } catch(e) { console.warn('[Guias] falha status separado:', e?.message); }
+        }
+
+        _renderGuiaDetailLinhas(g);
+        renderGuias();
+        updateGuiasCount();
+        if (stockTouched) {
+            renderList(window._searchInputEl?.value || '', false);
+            renderDashboard();
+        }
+    } finally {
+        _guiasBusyLinhas.delete(busyKey);
     }
-
-    // Se todas as linhas estão recolhidas → guia passa a "separado" automaticamente.
-    // Reverter uma linha em Pendentes (antes de separada) apenas desfaz a linha;
-    // o status só avança quando todas estão recolhidas, nunca recua.
-    const todas = Object.values(g.linhas || {});
-    const todasRecolhidas = todas.length > 0 && todas.every(x => x.recolhido);
-
-    if (todasRecolhidas && g.status !== 'separado') {
-        g.status = 'separado';
-        g.separadoEm = Date.now();
-        try {
-            await apiFetch(`${GUIAS_URL}/${gid}.json`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'separado', separadoEm: g.separadoEm }),
-            });
-            showToast('Guia separada ✓', 'success');
-        } catch(e) { console.warn('[Guias] falha status separado:', e?.message); }
-    }
-
-    _renderGuiaDetailLinhas(g);
-    renderGuias();
-    updateGuiasCount(); // actualiza badge no menu lateral
 }
 
 // Arquiva manualmente: move de 'separado' → 'historico'
 async function arquivarGuia(gid) {
+    if (!requireManagerAccess()) return;
     const g = _guiasCache.data?.[gid];
     if (!g) return;
     if (g.status !== 'separado') return;
@@ -686,33 +710,52 @@ async function arquivarGuia(gid) {
     }
 }
 
-async function deleteGuia() {
+function deleteGuia() {
+    if (!requireManagerAccess()) return;
     if (!_guiasEditId) return;
-    const g = _guiasCache.data?.[_guiasEditId];
-    if (!g) return;
+    const g   = _guiasCache.data?.[_guiasEditId];
+    const box = $id('guia-delete-confirm');
+    const msg = $id('guia-delete-confirm-msg');
+    const row = $id('guia-footer-actions');
+    if (!g || !box || !msg) return;
+    msg.textContent = `Apagar permanentemente a Guia "${g.numero || '—'}" (${g.tecnico || '—'})?`;
+    box.classList.add('open');
+    box.setAttribute('aria-hidden', 'false');
+    if (row) row.style.display = 'none';
+}
+
+function cancelDeleteGuia() {
+    const box = $id('guia-delete-confirm');
+    const row = $id('guia-footer-actions');
+    if (box) { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+    if (row) row.style.display = '';
+}
+
+async function confirmDeleteGuia() {
+    if (!requireManagerAccess()) return;
+    if (!_guiasEditId) return;
     const gid = _guiasEditId;
-    openConfirmModal({
-        title: 'Apagar guia?',
-        desc: `Guia "${g.numero || '—'}" do técnico "${g.tecnico || '—'}" será eliminada permanentemente.`,
-        type: 'danger',
-        okLabel: 'Apagar',
-        onConfirm: async () => {
-            try {
-                await apiFetch(`${GUIAS_URL}/${gid}.json`, { method: 'DELETE' });
-                delete _guiasCache.data[gid];
-                modalClose('guia-detail-modal');
-                renderGuias();
-                showToast('Guia apagada ✓', 'success');
-            } catch(e) {
-                showToast('Erro ao apagar: ' + (e?.message || e), 'error');
-            }
-        }
-    });
+    const btn = $id('guia-delete-confirm-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'A apagar…'; }
+    try {
+        await apiFetch(`${GUIAS_URL}/${gid}.json`, { method: 'DELETE' });
+        delete _guiasCache.data[gid];
+        closeGuiaDetail();
+        renderGuias();
+        updateGuiasCount();
+        renderDashboard();
+        showToast('Guia apagada ✓', 'success');
+    } catch(e) {
+        showToast('Erro ao apagar: ' + (e?.message || e), 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Apagar guia'; }
+    }
 }
 
 // ─── Importar PDF via Claude Vision ──────────────────────────────────────────
 async function guiaImportPdf(inp) {
-    const file = inp.files[0];
+    if (!requireManagerAccess()) { if (inp) inp.value = ''; return; }
+    const file = inp?.files?.[0];
     if (!file) return;
     inp.value = '';
 

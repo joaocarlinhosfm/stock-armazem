@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// encomendas.js — Gestão Armazém v6.80
+// encomendas.js — Gestão Armazém v6.99
 // Encomendas a fornecedor (/encomendas): listagem por estado, vista agregada
 // de produtos, importação de PDF via Claude Vision e dar entrada com
 // atualização atómica do stock.
@@ -458,25 +458,103 @@ async function saveEncomenda() {
     }
 }
 
-// ── Detalhe ───────────────────────────────────────────────────────────────
-function openEncDetail(id) {
-    const enc = _encData[id];
-    if (!enc) return;
-    _encEditId = id;
+// ── Detalhe (Slide-over Drawer + Entrada Inline + Confirmação Inline) ─────
+function closeEncDetail() {
+    _encEntradaId   = null;
+    _encEntradaLIdx = null;
+    cancelDeleteEncomenda();
+    modalClose('enc-detail-modal');
+}
 
-    const dataFmt = enc.data ? enc.data.split('-').reverse().join('/') : '—';
-    $id('enc-detail-title').textContent = `Encomenda Nº ${enc.num || '—'}`;
-    $id('enc-detail-sub').textContent   =
-        `${enc.fornecedor || '—'} · ${dataFmt}${enc.obs ? ' · ' + enc.obs : ''}`;
+function _renderEncDetailLinhas(id, { preserveScroll = false } = {}) {
+    const enc      = _encData[id];
+    const linhasEl = $id('enc-detail-linhas');
+    if (!enc || !linhasEl) return;
 
-    const linhas = enc.linhas || {};
-    $id('enc-detail-linhas').innerHTML = Object.entries(linhas).map(([idx, l]) => {
+    const prevScroll = preserveScroll ? linhasEl.scrollTop : 0;
+
+    if (!linhasEl._encDelegated) {
+        linhasEl._encDelegated = true;
+        linhasEl.addEventListener('click', e => {
+            const btn = e.target.closest('.enc-entrada-btn[data-enc-id]');
+            if (btn && !btn.disabled) {
+                openEntradaModal(btn.dataset.encId, btn.dataset.lIdx);
+                return;
+            }
+            const stepBtn = e.target.closest('.enc-inline-step-btn[data-delta]');
+            if (stepBtn) {
+                const inp = $id('enc-inline-qty');
+                if (!inp) return;
+                const max = parseFloat(inp.max);
+                const cur = parseFloat(inp.value) || 0;
+                let next  = Math.round((cur + parseFloat(stepBtn.dataset.delta)) * 1000) / 1000;
+                next = Math.max(0, Number.isFinite(max) ? Math.min(next, max) : next);
+                inp.value = next;
+                _encUpdateEntradaStockInfo();
+                return;
+            }
+            const allBtn = e.target.closest('.enc-inline-all-btn[data-falta]');
+            if (allBtn) {
+                const inp = $id('enc-inline-qty');
+                if (inp) { inp.value = allBtn.dataset.falta; _encUpdateEntradaStockInfo(); }
+                return;
+            }
+            if (e.target.closest('.enc-inline-cancel')) {
+                _closeEncInlineEntrada();
+                return;
+            }
+            if (e.target.closest('.enc-inline-confirm')) {
+                confirmarEntrada();
+            }
+        });
+        linhasEl.addEventListener('input', e => {
+            if (e.target.id === 'enc-inline-qty') _encUpdateEntradaStockInfo();
+        });
+        linhasEl.addEventListener('change', e => {
+            if (e.target.id === 'enc-inline-stock') _encUpdateEntradaStockInfo();
+        });
+        linhasEl.addEventListener('keydown', e => {
+            if (e.target.id === 'enc-inline-qty' && e.key === 'Enter') {
+                e.preventDefault();
+                confirmarEntrada();
+            }
+        });
+    }
+
+    const linhas    = enc.linhas || {};
+    const safeEncId = escapeHtml(id);
+    linhasEl.innerHTML = Object.entries(linhas).map(([idx, l]) => {
         const qtd      = parseFloat(l.qtd) || 0;
         const recebido = Math.min(parseFloat(l.recebido) || 0, qtd);
+        const falta    = Math.max(0, Math.round((qtd - recebido) * 1000) / 1000);
         const pct      = qtd > 0 ? Math.round(recebido / qtd * 100) : 0;
         const cor      = pct >= 100 ? '#16a34a' : pct > 0 ? '#f59e0b' : 'var(--primary)';
         const done     = recebido >= qtd && qtd > 0;
-        return `<div class="enc-detail-linha">
+        const isOpen   = !done && _encEntradaId === id && String(_encEntradaLIdx) === String(idx);
+
+        const inlineHtml = isOpen ? `
+            <div class="enc-inline-box" id="enc-inline-box">
+                <div class="enc-inline-meta">Faltam <strong>${falta}</strong> un · Recebido ${recebido}/${qtd}</div>
+                <div class="enc-inline-row">
+                    <div class="enc-inline-qty-wrap">
+                        <button type="button" class="enc-inline-step-btn" data-delta="-1" aria-label="Diminuir quantidade">−</button>
+                        <input id="enc-inline-qty" class="blue-input enc-inline-qty" type="number" min="0" max="${falta}" step="any" inputmode="decimal" value="${falta}" aria-label="Quantidade recebida agora">
+                        <button type="button" class="enc-inline-step-btn" data-delta="1" aria-label="Aumentar quantidade">+</button>
+                    </div>
+                    <button type="button" class="enc-inline-all-btn" data-falta="${falta}">Tudo (${falta})</button>
+                </div>
+                <label class="enc-inline-stock-chk">
+                    <input type="checkbox" id="enc-inline-stock" checked>
+                    <span>Adicionar ao stock</span>
+                </label>
+                <div id="enc-inline-stock-info" class="enc-inline-stock-info">A verificar stock…</div>
+                <div class="enc-inline-actions">
+                    <button type="button" class="enc-inline-cancel">Cancelar</button>
+                    <button type="button" class="enc-inline-confirm" id="enc-inline-confirm-btn">✓ Confirmar entrada</button>
+                </div>
+            </div>` : '';
+
+        return `<div class="enc-detail-linha${isOpen ? ' is-inline-open' : ''}">
             <div class="enc-detail-linha-top">
                 <div style="flex:1;min-width:0">
                     ${l.ref ? `<span class="enc-detail-ref">${escapeHtml(l.ref)}</span> ` : ''}
@@ -491,64 +569,104 @@ function openEncDetail(id) {
                 <div class="enc-detail-prog-label">${pct}% recebido</div>
             </div>
             ${currentRole === 'manager'
-                ? `<button class="enc-entrada-btn ${done ? 'enc-entrada-btn-done' : ''}"
-                    ${done ? 'disabled' : `onclick="openEntradaModal('${id}',${idx})"`}>
-                    ${done ? '✓ Totalmente recebido' : '↓ Dar entrada'}
-                   </button>`
+                ? (!isOpen
+                    ? `<button type="button" class="enc-entrada-btn ${done ? 'enc-entrada-btn-done' : ''}"
+                        ${done ? 'disabled' : `data-enc-id="${safeEncId}" data-l-idx="${escapeHtml(idx)}"`}>
+                        ${done ? '✓ Totalmente recebido' : '↓ Dar entrada'}
+                       </button>`
+                    : inlineHtml)
                 : (done ? `<div class="enc-entrada-btn enc-entrada-btn-done">✓ Totalmente recebido</div>` : '')}
         </div>`;
     }).join('');
 
-    modalOpen('enc-detail-modal');
-    focusModal('enc-detail-modal');
+    if (preserveScroll) linhasEl.scrollTop = prevScroll;
 }
 
-async function deleteEncomenda() {
+function openEncDetail(id) {
+    const enc = _encData[id];
+    if (!enc) return;
+    const isSame = _encEditId === id && $id('enc-detail-modal')?.classList.contains('active');
+    _encEditId = id;
+    if (!isSame) {
+        _encEntradaId   = null;
+        _encEntradaLIdx = null;
+        cancelDeleteEncomenda();
+    }
+
+    const dataFmt = enc.data ? enc.data.split('-').reverse().join('/') : '—';
+    $id('enc-detail-title').textContent = `Encomenda Nº ${enc.num || '—'}`;
+    $id('enc-detail-sub').textContent   =
+        `${enc.fornecedor || '—'} · ${dataFmt}${enc.obs ? ' · ' + enc.obs : ''}`;
+
+    _renderEncDetailLinhas(id, { preserveScroll: isSame });
+    if (!isSame) {
+        modalOpen('enc-detail-modal');
+        focusModal('enc-detail-modal');
+    }
+}
+
+function deleteEncomenda() {
+    if (!requireManagerAccess()) return;
+    if (!_encEditId) return;
+    const enc = _encData[_encEditId];
+    const box = $id('enc-delete-confirm');
+    const msg = $id('enc-delete-confirm-msg');
+    const row = $id('enc-footer-actions');
+    if (!box || !msg) return;
+    msg.textContent = `Apagar permanentemente a Encomenda Nº ${enc?.num || '—'}?`;
+    box.classList.add('open');
+    box.setAttribute('aria-hidden', 'false');
+    if (row) row.style.display = 'none';
+}
+
+function cancelDeleteEncomenda() {
+    const box = $id('enc-delete-confirm');
+    const row = $id('enc-footer-actions');
+    if (box) { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+    if (row) row.style.display = '';
+}
+
+async function confirmDeleteEncomenda() {
     if (!requireManagerAccess()) return;
     if (!_encEditId) return;
     const delId = _encEditId;
-    const enc = _encData[delId];
-    openConfirmModal({
-        title: 'Apagar encomenda?',
-        desc: `Encomenda Nº ${enc?.num} será apagada permanentemente.`,
-        type: 'danger',
-        onConfirm: async () => {
-            try {
-                await apiFetch(`${ENC_URL}/${delId}.json`, { method: 'DELETE' });
-                delete _encData[delId];
-                showToast('Encomenda apagada', 'ok');
-                modalClose('enc-detail-modal');
-                renderEncList();
-                if ($id('enc-produtos-view')?.style.display !== 'none') renderEncProdutos();
-                renderDashboard();
-            } catch(e) {
-                showToast('Erro: ' + e.message, 'error');
-            }
-        }
-    });
+    const btn   = $id('enc-delete-confirm-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'A apagar…'; }
+    try {
+        await apiFetch(`${ENC_URL}/${delId}.json`, { method: 'DELETE' });
+        delete _encData[delId];
+        showToast('Encomenda apagada', 'ok');
+        closeEncDetail();
+        renderEncList();
+        if ($id('enc-produtos-view')?.style.display !== 'none') renderEncProdutos();
+        renderDashboard();
+    } catch(e) {
+        showToast('Erro: ' + e.message, 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Apagar encomenda'; }
+    }
 }
 
-// ── Dar entrada ───────────────────────────────────────────────────────────
+// ── Dar entrada inline (sem 2.º modal) ────────────────────────────────────
+function _closeEncInlineEntrada() {
+    const id = _encEditId;
+    _encEntradaId   = null;
+    _encEntradaLIdx = null;
+    if (id) _renderEncDetailLinhas(id, { preserveScroll: true });
+}
+
 function openEntradaModal(encId, lIdx) {
     if (!requireManagerAccess()) return;
-    _encEntradaId   = encId;
-    _encEntradaLIdx = lIdx;
     const l = _encData[encId]?.linhas?.[lIdx];
     if (!l) return;
-    const falta = (parseFloat(l.qtd) || 0) - (parseFloat(l.recebido) || 0);
-    $id('enc-entrada-desc').textContent =
-        `${l.ref ? '[' + l.ref + '] ' : ''}${l.nome} — faltam ${falta} unidades`;
-    const inp = $id('enc-entrada-qty');
-    inp.value = falta;
-    inp.max   = falta;
-    $id('enc-entrada-info').textContent =
-        `Já recebido: ${parseFloat(l.recebido) || 0} · Encomendado: ${parseFloat(l.qtd) || 0}`;
-    const chk = $id('enc-entrada-stock');
-    if (chk) { chk.checked = true; chk.disabled = false; }
-    $id('enc-entrada-stock-info').textContent = '';
-    modalOpen('enc-entrada-modal');
-    focusModal('enc-entrada-modal');
-    setTimeout(() => inp.focus(), 100);
+    cancelDeleteEncomenda();
+    _encEntradaId   = encId;
+    _encEntradaLIdx = lIdx;
+    _renderEncDetailLinhas(encId, { preserveScroll: true });
+    setTimeout(() => {
+        const inp = $id('enc-inline-qty');
+        if (inp) { inp.focus(); inp.select(); }
+    }, 30);
     _encUpdateEntradaStockInfo();
 }
 
@@ -561,21 +679,23 @@ function _encFindStock(ref) {
 
 // Mostra o efeito no stock antes de confirmar (e desactiva a opção se não aplicável).
 async function _encUpdateEntradaStockInfo() {
-    const infoEl = $id('enc-entrada-stock-info');
-    const chk    = $id('enc-entrada-stock');
+    const infoEl = $id('enc-inline-stock-info');
+    const chk    = $id('enc-inline-stock');
     const l      = _encData[_encEntradaId]?.linhas?.[_encEntradaLIdx];
     if (!infoEl || !chk || !l) return;
-    try { await fetchCollection('stock'); } catch (_) {}
-    const qty = parseFloat($id('enc-entrada-qty')?.value) || 0;
+    try { await fetchCollection('stock'); } catch (e) { console.warn('[encomenda] pré-leitura stock:', e?.message); }
+    const qty = parseFloat($id('enc-inline-qty')?.value) || 0;
     const f = _encFindStock(l.ref);
     chk.disabled = (f.status === 'noref' || f.status === 'multi');
     if (chk.disabled) chk.checked = false;
+    infoEl.classList.toggle('is-warn', f.status === 'noref' || f.status === 'multi' || !chk.checked);
     if (f.status === 'noref') infoEl.textContent = 'Linha sem referência — o stock não será atualizado.';
     else if (f.status === 'multi') infoEl.textContent = `Referência repetida no stock (${f.count} artigos) — o stock não será atualizado.`;
-    else if (f.status === 'none') infoEl.textContent = `A referência não existe no stock — será criado um artigo novo com ${qty} un (sem localização).`;
+    else if (!chk.checked) infoEl.textContent = 'O stock não será alterado.';
+    else if (f.status === 'none') infoEl.textContent = `Referência nova — cria artigo com ${qty} un (sem localização).`;
     else {
         const base = Number(f.item.quantidade) || 0;
-        infoEl.textContent = `Stock de ${f.item.codigo}: ${base} → ${Math.round((base + qty) * 1000) / 1000}`;
+        infoEl.textContent = `Stock ${f.item.codigo}: ${base} → ${Math.round((base + qty) * 1000) / 1000}`;
     }
 }
 
@@ -619,83 +739,87 @@ let _encEntradaBusy = false;
 async function confirmarEntrada() {
     if (!requireManagerAccess()) return;
     if (_encEntradaBusy) return;                       // protege contra duplo toque (somaria 2x ao stock)
-    const qty = parseFloat($id('enc-entrada-qty').value);
-    if (isNaN(qty) || qty <= 0) { showToast('Quantidade inválida', 'error'); return; }
+    const qtyEl = $id('enc-inline-qty');
+    const qty   = parseFloat(qtyEl?.value);
+    if (isNaN(qty) || qty <= 0) { showToast('Quantidade inválida', 'error'); qtyEl?.focus(); return; }
 
-    const enc = _encData[_encEntradaId];
-    const l   = enc?.linhas?.[_encEntradaLIdx];
+    const encId = _encEntradaId;
+    const lIdx  = _encEntradaLIdx;
+    const enc   = _encData[encId];
+    const l     = enc?.linhas?.[lIdx];
     if (!l) return;
-    const chk      = $id('enc-entrada-stock');
+    const chk      = $id('enc-inline-stock');
     const addStock = !!(chk && chk.checked && !chk.disabled);
+    const okBtn    = $id('enc-inline-confirm-btn');
     _encEntradaBusy = true;
-    try {
+    if (okBtn) { okBtn.disabled = true; okBtn.textContent = 'A guardar…'; }
 
-    // Lê o valor ACTUAL do servidor antes de somar — protege contra dois utilizadores
-    // a dar entrada na mesma linha ao mesmo tempo (o segundo sobrescreveria o primeiro).
-    let recebidoActual = parseFloat(l.recebido) || 0;
-    if (navigator.onLine) {
-        try {
-            const remoteUrl = await authUrl(`${ENC_URL}/${_encEntradaId}/linhas/${_encEntradaLIdx}/recebido.json`);
-            const remoteRes = await fetch(remoteUrl);
-            if (remoteRes.ok) {
-                const remoteVal = await remoteRes.json();
-                if (typeof remoteVal === 'number' && !isNaN(remoteVal)) {
-                    recebidoActual = remoteVal;
-                    // Actualiza cache local com valor real
-                    if (_encData[_encEntradaId]?.linhas?.[_encEntradaLIdx]) {
-                        _encData[_encEntradaId].linhas[_encEntradaLIdx].recebido = recebidoActual;
+    try {
+        // Lê o valor ACTUAL do servidor antes de somar — protege contra dois utilizadores
+        // a dar entrada na mesma linha ao mesmo tempo (o segundo sobrescreveria o primeiro).
+        let recebidoActual = parseFloat(l.recebido) || 0;
+        if (navigator.onLine) {
+            try {
+                const remoteUrl = await authUrl(`${ENC_URL}/${encId}/linhas/${lIdx}/recebido.json`);
+                const remoteRes = await _fetchWithTimeout(remoteUrl, {}, 12000);
+                if (remoteRes.ok) {
+                    const remoteVal = await remoteRes.json();
+                    if (typeof remoteVal === 'number' && !isNaN(remoteVal)) {
+                        recebidoActual = remoteVal;
+                        if (_encData[encId]?.linhas?.[lIdx]) {
+                            _encData[encId].linhas[lIdx].recebido = recebidoActual;
+                        }
                     }
                 }
+            } catch(e) {
+                console.warn('[confirmarEntrada] falha ao ler valor actual:', e?.message);
             }
-        } catch(e) {
-            console.warn('[confirmarEntrada] falha ao ler valor actual:', e?.message);
         }
-    }
 
-    const novoRecebido  = Math.min(recebidoActual + qty, parseFloat(l.qtd) || 0);
-    const deltaRecebido = Math.round((novoRecebido - recebidoActual) * 1000) / 1000;
-    if (deltaRecebido <= 0) {
-        showToast('Esta linha já foi totalmente recebida', 'info');
-        modalClose('enc-entrada-modal');
-        return;
-    }
-    const novasLinhas  = { ...(enc.linhas || {}) };
-    novasLinhas[_encEntradaLIdx] = { ...l, recebido: novoRecebido };
-    const novoEstado   = _calcEstado(novasLinhas);
+        const novoRecebido  = Math.min(recebidoActual + qty, parseFloat(l.qtd) || 0);
+        const deltaRecebido = Math.round((novoRecebido - recebidoActual) * 1000) / 1000;
+        if (deltaRecebido <= 0) {
+            showToast('Esta linha já foi totalmente recebida', 'info');
+            _closeEncInlineEntrada();
+            return;
+        }
+        const novasLinhas  = { ...(enc.linhas || {}) };
+        novasLinhas[lIdx]  = { ...l, recebido: novoRecebido };
+        const novoEstado   = _calcEstado(novasLinhas);
 
-    try {
-        await apiFetch(`${ENC_URL}/${_encEntradaId}.json`, {
+        await apiFetch(`${ENC_URL}/${encId}.json`, {
             method: 'PATCH',
             body: JSON.stringify({
-                [`linhas/${_encEntradaLIdx}/recebido`]: novoRecebido,
+                [`linhas/${lIdx}/recebido`]: novoRecebido,
                 estado: novoEstado
             })
         });
-        // Actualizar cache local imediatamente
-        if (_encData[_encEntradaId]?.linhas?.[_encEntradaLIdx]) {
-            _encData[_encEntradaId].linhas[_encEntradaLIdx].recebido = novoRecebido;
-            _encData[_encEntradaId].estado = novoEstado;
+        if (_encData[encId]?.linhas?.[lIdx]) {
+            _encData[encId].linhas[lIdx].recebido = novoRecebido;
+            _encData[encId].estado = novoEstado;
         }
 
-        // Entrada na encomenda gravada → soma ao stock apenas o delta efectivamente recebido
         const st = addStock ? await _encAdicionarAoStock(l, deltaRecebido, enc) : null;
         if (st?.ok) {
             if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
-            try { renderList(window._searchInputEl?.value || '', false); renderDashboard(); } catch (_) {}
+            try { renderList(window._searchInputEl?.value || '', false); renderDashboard(); } catch (e) { console.warn('[encomenda] refresh UI:', e?.message); }
         }
 
-        const idEnc = _encEntradaId;
         showToast(`Entrada de ${deltaRecebido} confirmada ✓` + (st?.ok ? ` · ${st.txt}` : ''), 'ok');
         if (st && !st.ok) showToast(`Entrada registada, mas o stock NÃO foi atualizado (${st.txt})`, 'error');
-        modalClose('enc-entrada-modal');
+
+        _encEntradaId   = null;
+        _encEntradaLIdx = null;
         renderEncList();
-        openEncDetail(idEnc);
-        // Sincroniza com Firebase em background
+        if ($id('enc-produtos-view')?.style.display !== 'none') renderEncProdutos();
+        _renderEncDetailLinhas(encId, { preserveScroll: true });
         loadEncomendas(true);
     } catch(e) {
         showToast('Erro: ' + e.message, 'error');
+        if (okBtn) { okBtn.disabled = false; okBtn.textContent = '✓ Confirmar entrada'; }
+    } finally {
+        _encEntradaBusy = false;
     }
-    } finally { _encEntradaBusy = false; }
 }
 
 function _calcEstado(linhas) {
