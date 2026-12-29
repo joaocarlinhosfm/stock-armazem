@@ -48,7 +48,7 @@ function _bkCount(v) {
 }
 
 async function _bkFetch(nome) {
-    const res = await fetch(await authUrl(`${BASE_URL}/${nome}.json`));
+    const res = await _fetchWithTimeout(await authUrl(`${BASE_URL}/${nome}.json`), {}, 25000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
 }
@@ -123,11 +123,15 @@ async function exportBackupJSON() {
             ? `Cópia INCOMPLETA (${falhas.length} coleção(ões) falharam) — ${tam}`
             : `Cópia guardada: ${registos.toLocaleString('pt-PT')} registos · ${tam}`,
             falhas.length ? 'error' : undefined);
+        if (!falhas.length && btn && typeof motionButtonDone === 'function') {
+            motionButtonDone(btn, 'Guardada', { restoreHtml: 'Descarregar', holdMs: 1000 });
+        }
     } catch (e) {
         console.error('[backup]', e);
+        if (btn && typeof motionShake === 'function') motionShake(btn);
         showToast('Erro ao fazer a cópia: ' + (e?.message || 'desconhecido'), 'error');
     } finally {
         _bkBusy = false;
-        if (btn) { btn.disabled = false; btn.textContent = 'Descarregar'; }
+        if (btn && !btn.classList.contains('motion-btn-done')) { btn.disabled = false; btn.textContent = 'Descarregar'; }
     }
 }

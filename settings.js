@@ -472,6 +472,8 @@ async function exportFirebaseToken() {
             document.execCommand('copy');
             ta.remove();
         }
+        const tokBtn = $id('export-token-btn');
+        if (tokBtn && typeof motionButtonDone === 'function') motionButtonDone(tokBtn, 'Copiado', { holdMs: 1000 });
         showToast('Token copiado para a área de transferência (válido ~1h)', 'ok');
     } catch (e) {
         console.warn('[Token] erro ao exportar:', e?.message || e);

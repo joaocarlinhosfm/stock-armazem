@@ -147,8 +147,14 @@ function closeBatch() {
 function _updateBulkCounter() {
     const el = $id('bulk-counter');
     if (!el) return;
-    el.textContent = _bulkCount === 0 ? '' : `${_bulkCount} produto${_bulkCount > 1 ? 's' : ''} adicionado${_bulkCount > 1 ? 's' : ''}`;
+    const txt = _bulkCount === 0 ? '' : `${_bulkCount} produto${_bulkCount > 1 ? 's' : ''} adicionado${_bulkCount > 1 ? 's' : ''}`;
     el.style.display = _bulkCount > 0 ? 'block' : 'none';
+    if (_bulkCount > 1 && typeof motionRollText === 'function') {
+        motionRollText(el, txt, 'up');
+    } else {
+        el.textContent = txt;
+        el.dataset.mVal = txt;
+    }
 }
 
 function clearSearch() {
@@ -564,6 +570,7 @@ async function forceRefresh() {
         renderDashboard()
     ]);
     setRefreshSpinning(false);
+    if (typeof motionRefreshDone === 'function') motionRefreshDone($id('btn-refresh'));
     showToast('Stock atualizado!');
 }
 
@@ -940,7 +947,11 @@ async function exportCSV() {
         download: `gestao-armazem-stock-${new Date().toISOString().slice(0, 10)}.csv`
     }).click();
     URL.revokeObjectURL(url);
-    if (btn) { btn.disabled = false; btn.textContent = 'Exportar'; }
+    if (btn && typeof motionButtonDone === 'function') {
+        motionButtonDone(btn, 'Exportado', { restoreHtml: 'Exportar', holdMs: 950 });
+    } else if (btn) {
+        btn.disabled = false; btn.textContent = 'Exportar';
+    }
     showToast(`${Object.keys(cleanData).length} produtos exportados!`);
 }
 

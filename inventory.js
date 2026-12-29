@@ -24,13 +24,17 @@ function _invGetEmail() {
 }
 
 function saveInvEmail() {
-    const val = ($id('inv-email-input')?.value || '').trim();
+    const inp = $id('inv-email-input');
+    const btn = $id('save-inv-email-btn');
+    const val = (inp?.value || '').trim();
     if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+        if (typeof motionShake === 'function') motionShake(inp);
         showToast('Email inválido', 'error');
         return;
     }
     if (val) {
         localStorage.setItem(INV_EMAIL_KEY, val);
+        if (btn && typeof motionButtonDone === 'function') motionButtonDone(btn, 'Guardado', { holdMs: 900 });
         showToast('Email guardado ✓');
     } else {
         localStorage.removeItem(INV_EMAIL_KEY);
@@ -734,15 +738,28 @@ function _openInvResult(stats) {
             ? `<p class="inv-result-saved">${stats.saved} alteração${stats.saved !== 1?'s':''} guardada${stats.saved !== 1?'s':''} no sistema.</p>`
             : '<p class="inv-result-saved">Nenhuma diferença encontrada — stock conforme!</p>'}
     `;
+    const icoWrap = document.querySelector('#inv-result-modal .modal-icon');
+    if (icoWrap && typeof motionCheckmarkSvg === 'function') {
+        icoWrap.innerHTML = `<div class="inv-done-badge">${motionCheckmarkSvg(30, true)}</div>`;
+    }
     modalOpen('inv-result-modal');
     focusModal('inv-result-modal');
+    if (typeof motionCountUp === 'function') {
+        const nums = statsEl.querySelectorAll('.inv-stat-num');
+        if (nums[0]) motionCountUp(nums[0], stats.confirmed);
+        if (nums[1]) motionCountUp(nums[1], stats.skipped);
+        if (nums[2]) motionCountUp(nums[2], stats.added,   { prefix: '+' });
+        if (nums[3]) motionCountUp(nums[3], stats.removed, { prefix: '−' });
+    }
 }
 
 async function exportInventoryExcel() {
+    const btn = document.querySelector('#inv-result-modal .inv-export-btn');
     await loadXlsx();
     const wb       = _buildInventoryWorkbook();
     const filename = `inventario-gestao-armazem-${new Date().toISOString().slice(0,10)}.xlsx`;
     XLSX.writeFile(wb, filename);
+    if (btn && typeof motionButtonDone === 'function') motionButtonDone(btn, 'Excel exportado', { holdMs: 1000 });
     showToast('Excel exportado com sucesso!');
 }
 

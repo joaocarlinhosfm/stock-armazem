@@ -367,6 +367,7 @@ async function renderAdminTools() {
         const displayLabel = _toolDisplayLabel(t);
 
         const row = $el('div', { className: 'admin-list-row admin-tool-row' });
+        row.dataset.toolId = id;
 
         // Identidade: nº de 3 ou 4 dígitos + nome
         const head = $el('div', { className: 'admin-tool-head' });
@@ -493,7 +494,14 @@ async function assignTool(worker) {
     cache.ferramentas.data[id] = {
         ...cache.ferramentas.data[id], status: 'alocada', colaborador: worker, dataEntrega
     };
-    modalClose('worker-modal'); renderTools(); renderDashboard(); showToast(`Entregue a ${worker}!`);
+    modalClose('worker-modal');
+    await renderTools();
+    renderDashboard();
+    if (typeof motionArrive === 'function') {
+        const movedCard = document.querySelector(`#tools-list .tool-card[data-tool-id="${CSS.escape(id)}"]`);
+        if (movedCard) motionArrive(movedCard);
+    }
+    showToast(`Entregue a ${worker}!`);
     try {
         await apiFetch(`${BASE_URL}/ferramentas/${id}.json`, {
             method: 'PATCH', body: JSON.stringify({ status: 'alocada', colaborador: worker, dataEntrega })
@@ -579,6 +587,7 @@ async function saveEditTool() {
 
     if (!nome) {
         showToast('Nome obrigatório', 'error');
+        if (typeof motionShake === 'function') motionShake($id('edit-tool-name'));
         $id('edit-tool-name')?.focus();
         return;
     }
@@ -586,6 +595,7 @@ async function saveEditTool() {
     const numero = rawNum;
     if (numero && (numero.length < 3 || numero.length > 4)) {
         showToast('O nº da ferramenta deve ter 3 ou 4 dígitos', 'error');
+        if (typeof motionShake === 'function') motionShake($id('edit-tool-num'));
         $id('edit-tool-num')?.focus();
         return;
     }
@@ -632,6 +642,10 @@ async function deleteTool(id) {
     if (!requireManagerAccess()) return;
     const tool = cache.ferramentas.data?.[id];
     const _doDelete = async () => {
+        const admRow = document.querySelector(`#admin-tools-list [data-tool-id="${CSS.escape(id)}"]`);
+        if (admRow && typeof motionDestructiveCollapse === 'function') {
+            await new Promise(resolve => motionDestructiveCollapse(admRow, resolve));
+        }
         delete cache.ferramentas.data[id]; renderAdminTools(); renderTools(); renderDashboard();
         try {
             await apiFetch(`${BASE_URL}/ferramentas/${id}.json`, { method: 'DELETE' });
@@ -667,6 +681,7 @@ async function renderWorkers() {
     }
     workers.forEach(w => {
         const row = $el('div', { className: 'admin-list-row' });
+        row.dataset.workerId = w.id;
 
         const avatar = $el('div', { className: 'admin-list-avatar' });
         const initials = w.nome.trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
@@ -688,6 +703,10 @@ async function renderWorkers() {
 
 async function deleteWorker(id) {
     if (!requireManagerAccess()) return;
+    const rowEl = document.querySelector(`#workers-list [data-worker-id="${CSS.escape(id)}"]`);
+    if (rowEl && typeof motionDestructiveCollapse === 'function') {
+        await new Promise(resolve => motionDestructiveCollapse(rowEl, resolve));
+    }
     if (cache.funcionarios.data) delete cache.funcionarios.data[id];
     renderWorkers();
     try {
@@ -849,11 +868,17 @@ async function exportToolHistoryCSV() {
         }).click();
         URL.revokeObjectURL(url);
         showToast(`${rows.length} registos exportados!`);
+        if (btn && typeof motionButtonDone === 'function') {
+            motionButtonDone(btn, 'Exportado', { restoreHtml: 'Exportar Histórico', holdMs: 950 });
+        } else if (btn) {
+            btn.disabled = false; btn.textContent = 'Exportar Histórico';
+        }
+        return;
     } catch(e) {
         showToast('Erro ao exportar histórico', 'error');
-    } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Exportar Histórico'; }
+        if (btn && typeof motionShake === 'function') motionShake(btn);
     }
+    if (btn && !btn.classList.contains('motion-btn-done')) { btn.disabled = false; btn.textContent = 'Exportar Histórico'; }
 }
 
 async function openToolTimeline() {

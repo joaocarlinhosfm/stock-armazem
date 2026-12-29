@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// clientes.js — Gestão Armazém v6.82
+// clientes.js — Gestão Armazém v6.94
 // Gestão de clientes (/clientes): cache, autocomplete no modal PAT, listagem
 // agrupada por cadeia na Administração, edição de coordenadas e importação Excel.
 //
@@ -21,7 +21,7 @@ async function _fetchClientes(force = false) {
     if (!force && _clientesCache.data && now - _clientesCache.lastFetch < 300000) return _clientesCache.data;
     try {
         const url = await authUrl(CLIENTES_URL);
-        const res = await fetch(url);
+        const res = await _fetchWithTimeout(url, {}, 15000);
         if (!res.ok) throw new Error(res.status);
         _clientesCache.data = await res.json() || {};
         _clientesCache.lastFetch = now;
@@ -371,7 +371,7 @@ async function renderClientesList() {
             // Header do grupo
             const hdr = $el('div', { className: 'clientes-group-header' });
             hdr.innerHTML = `
-                <span class="clientes-group-name">${cadeia}</span>
+                <span class="clientes-group-name">${escapeHtml(cadeia)}</span>
                 ${withLoc > 0 ? `<span class="clientes-group-loc visible">${ico('map-pin', { size: 9, weight: 'filled' })}${withLoc}</span>` : ''}
                 <span class="clientes-group-count">${filtered.length}</span>
                 <span class="clientes-group-chevron">${ico('chevron-down', { size: 13, strokeWidth: 2.4 })}</span>`;
@@ -535,7 +535,7 @@ async function saveEditCliente() {
     const lngVal = $id('edit-cliente-lng').value.trim();
     const previousNome = _clientesCache.data?.[id]?.nome || '';
 
-    if (!nome) { showToast('O nome não pode estar vazio', 'error'); return; }
+    if (!nome) { if (typeof motionShake === 'function') motionShake($id('edit-cliente-nome')); showToast('O nome não pode estar vazio', 'error'); return; }
 
     // Só alterar nome (número fica inalterado)
     const payload = { nome };
@@ -544,6 +544,7 @@ async function saveEditCliente() {
         const lat = parseFloat(latVal);
         const lng = parseFloat(lngVal);
         if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            if (typeof motionShake === 'function') motionShake($id('edit-cliente-lat'));
             showToast('Coordenadas inválidas', 'error'); return;
         }
         payload.lat = lat;
@@ -572,6 +573,8 @@ async function saveEditCliente() {
         } else if (cacheKey) {
             _geocodeCache[cacheKey] = null;
         }
+        const saveBtn = document.querySelector('#modal-edit-cliente .ec-btn-save');
+        if (saveBtn && typeof motionButtonDone === 'function') await motionButtonDone(saveBtn, 'Guardado', { holdMs: 650, waitMs: 300 });
         modalClose('modal-edit-cliente');
         renderClientesList();
         showToast('Cliente guardado');

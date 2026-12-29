@@ -15,12 +15,12 @@
     <link rel="preconnect" href="https://stock-f477e-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Inter:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="base.css?v=7.03">
-    <link rel="stylesheet" href="stock.css?v=7.03">
-    <link rel="stylesheet" href="operacoes.css?v=7.03">
-    <link rel="stylesheet" href="admin.css?v=7.03">
-    <link rel="stylesheet" href="drawers.css?v=7.03">
-    <link rel="stylesheet" href="relatorios.css?v=7.03">
+    <link rel="stylesheet" href="base.css?v=7.04">
+    <link rel="stylesheet" href="stock.css?v=7.04">
+    <link rel="stylesheet" href="operacoes.css?v=7.04">
+    <link rel="stylesheet" href="admin.css?v=7.04">
+    <link rel="stylesheet" href="drawers.css?v=7.04">
+    <link rel="stylesheet" href="relatorios.css?v=7.04">
 </head>
 <body>
 
@@ -107,7 +107,7 @@
                     <div class="ls-btn-spinner hidden" id="ls-spinner"></div>
                 </button>
             </form>
-            <div class="ls-version">v7.03 · Gestão Armazém</div>
+            <div class="ls-version">v7.04 · Gestão Armazém</div>
         </div>
     </div>
 
@@ -807,7 +807,7 @@
                         <span class="settings-item-title">Chave de sessão</span>
                         <span class="settings-item-desc">Copia a sessão atual para ferramentas externas (válida ~1h)</span>
                     </div>
-                    <button class="btn-settings-action" onclick="exportFirebaseToken()">Exportar</button>
+                    <button class="btn-settings-action" id="export-token-btn" onclick="exportFirebaseToken()">Exportar</button>
                 </div>
 
                 <div class="settings-group-label">PERFIL</div>
@@ -849,7 +849,7 @@
                         <input type="email" id="inv-email-input" class="blue-input settings-email-input"
                             placeholder="email@empresa.pt"
                             autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
-                        <button class="btn-settings-action" onclick="saveInvEmail()">Guardar</button>
+                        <button class="btn-settings-action" id="save-inv-email-btn" onclick="saveInvEmail()">Guardar</button>
                     </div>
                 </div>
                 <div class="settings-item">
@@ -1934,24 +1934,24 @@
     <!-- Chart.js, Leaflet + MarkerCluster são carregados sob demanda por loadChart() e loadLeaflet() em utils.js -->
     <!-- Módulos extraídos — Fase 1+2+3+4 da modularização -->
     <!-- ORDEM OBRIGATÓRIA: icons → utils → auth → reports → stock → stockimport → backup → tools → settings → clientes → pat-map → pats → guias → encomendas → inventory → notas → dashboard → app (preservada por defer) -->
-    <script defer src="icons.js?v=7.03"></script>
-    <script defer src="utils.js?v=7.03"></script>
-    <script defer src="motion.js?v=7.03"></script>
-    <script defer src="auth.js?v=7.03"></script>
-    <script defer src="reports.js?v=7.03"></script>
-    <script defer src="stock.js?v=7.03"></script>
-    <script defer src="stockimport.js?v=7.03"></script>
-    <script defer src="backup.js?v=7.03"></script>
-    <script defer src="tools.js?v=7.03"></script>
-    <script defer src="settings.js?v=7.03"></script>
-    <script defer src="clientes.js?v=7.03"></script>
-    <script defer src="pat-map.js?v=7.03"></script>
-    <script defer src="pats.js?v=7.03"></script>
-    <script defer src="guias.js?v=7.03"></script>
-    <script defer src="encomendas.js?v=7.03"></script>
-    <script defer src="inventory.js?v=7.03"></script>
-    <script defer src="notas.js?v=7.03"></script>
-    <script defer src="dashboard.js?v=7.03"></script>
-    <script defer src="app.js?v=7.03"></script>
+    <script defer src="icons.js?v=7.04"></script>
+    <script defer src="utils.js?v=7.04"></script>
+    <script defer src="motion.js?v=7.04"></script>
+    <script defer src="auth.js?v=7.04"></script>
+    <script defer src="reports.js?v=7.04"></script>
+    <script defer src="stock.js?v=7.04"></script>
+    <script defer src="stockimport.js?v=7.04"></script>
+    <script defer src="backup.js?v=7.04"></script>
+    <script defer src="tools.js?v=7.04"></script>
+    <script defer src="settings.js?v=7.04"></script>
+    <script defer src="clientes.js?v=7.04"></script>
+    <script defer src="pat-map.js?v=7.04"></script>
+    <script defer src="pats.js?v=7.04"></script>
+    <script defer src="guias.js?v=7.04"></script>
+    <script defer src="encomendas.js?v=7.04"></script>
+    <script defer src="inventory.js?v=7.04"></script>
+    <script defer src="notas.js?v=7.04"></script>
+    <script defer src="dashboard.js?v=7.04"></script>
+    <script defer src="app.js?v=7.04"></script>
 </body>
 </html>

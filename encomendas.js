@@ -227,6 +227,7 @@ function renderEncList() {
 
         // Card
         const card = $el('div', { className: 'enc-card' });
+        card.dataset.encId = id;
         card.onclick   = () => openEncDetail(id);
 
         // Top row
@@ -428,8 +429,8 @@ async function saveEncomenda() {
     const forn = $id('enc-fornecedor').value.trim();
     const obs  = $id('enc-obs').value.trim();
 
-    if (!num)  { showToast('Indica o número da encomenda', 'error'); return; }
-    if (!forn) { showToast('Indica o fornecedor', 'error'); return; }
+    if (!num)  { if (typeof motionShake === 'function') motionShake($id('enc-num'));        showToast('Indica o número da encomenda', 'error'); return; }
+    if (!forn) { if (typeof motionShake === 'function') motionShake($id('enc-fornecedor')); showToast('Indica o fornecedor', 'error'); return; }
 
     const linhasEls = document.querySelectorAll('#enc-linhas-wrap .enc-linha');
     const linhas = {};
@@ -448,10 +449,17 @@ async function saveEncomenda() {
 
     try {
         const res = await apiFetch(`${ENC_URL}.json`, { method: 'POST', body: JSON.stringify(payload) });
-        if (res) { const r = await res.json(); if (r?.name) _encData[r.name] = payload; }
+        let newEncId = null;
+        if (res) { const r = await res.json(); if (r?.name) { newEncId = r.name; _encData[newEncId] = payload; } }
+        const saveBtn = document.querySelector('#enc-modal .btn-primary');
+        if (saveBtn && typeof motionButtonDone === 'function') await motionButtonDone(saveBtn, 'Criada', { holdMs: 650, waitMs: 320 });
         showToast('Encomenda criada ✓', 'ok');
         closeEncModal();
         renderEncList();
+        if (newEncId && typeof motionArrive === 'function') {
+            const card = document.querySelector(`#enc-list .enc-card[data-enc-id="${CSS.escape(newEncId)}"]`);
+            if (card) motionArrive(card);
+        }
         loadEncomendas(true);
     } catch(e) {
         showToast('Erro ao guardar: ' + e.message, 'error');

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   stock.css — Gestão Armazém v7.03
+   stock.css — Gestão Armazém v7.04
    Dashboard v4, Stock (mobile swipe + desktop grid), Imagens de Produto,
    Detalhe de Produto, Inventário Guiado, Calculadora de Peso e Ferramentas.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3315,3 +3315,51 @@ body.worker-mode .tool-return-btn { display: none !important; }
 .inv-deck-in-prev { animation: invDeckPrev 240ms cubic-bezier(.22,.8,.2,1); }
 .inv-deck-in-skip { animation: invDeckSkip 220ms cubic-bezier(.22,.8,.2,1); }
 .inv-qty-bump     { animation: invQtyBump 160ms cubic-bezier(.22,.8,.2,1); }
+
+/* ── Notas Rápidas: risco progressivo ao concluir (v7.04) ────────────────── */
+.dv4-nota-text {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+.dv4-nota-text::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    top: 52%;
+    height: 1.6px;
+    background: currentColor;
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0.65;
+    pointer-events: none;
+    transition: transform 220ms cubic-bezier(.22,.8,.2,1);
+}
+.dv4-nota-row.is-striking .dv4-nota-text::after {
+    transform: scaleX(1);
+}
+.dv4-nota-row.is-striking {
+    opacity: 0.68;
+    transition: opacity 220ms ease;
+}
+@keyframes notaChkPop {
+    0%   { transform: scale(0.84); }
+    55%  { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+.dv4-nota-chk.checked {
+    animation: notaChkPop 220ms cubic-bezier(.22,.8,.2,1);
+}
+
+/* ── Assinatura de Conclusão (Inventário Concluído v7.04) ────────────────── */
+.inv-done-badge {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 8px;
+    border-radius: 50%;
+    background: rgba(22, 163, 74, 0.12);
+    color: var(--success);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}

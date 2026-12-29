@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// dashboard.js — Gestão Armazém v7.03
+// dashboard.js — Gestão Armazém v7.04
 // Dashboard v5 (Opção C.2 Split):
 //   • KPI Strip compacto (64px) no topo — 5 indicadores clicáveis
 //   • Hub Operacional unificado com abas à esquerda (Alertas · PATs ·
@@ -910,6 +910,9 @@ async function renderDashboard(force = false, fromBtn = false) {
         _saveDashSnapshot(c.total, c.semStock, c.alocadas, c.patPendentes, c.encActivas);
         _dvDraw(el, c, rows);
         el.dataset.dvDrawn = '1';
+        if (fromBtn && typeof motionRefreshDone === 'function') {
+            motionRefreshDone($id('dv4-refresh-btn'));
+        }
     } catch (e) {
         console.warn('[dashboard] falha ao atualizar:', e?.message);
         if (!el.dataset.dvDrawn) el.innerHTML = '<div class="dv4-card"><div class="dv4-empty"><span>Não foi possível carregar o dashboard. Verifica a ligação.</span></div><button type="button" class="dv4-more" data-dv-act="refresh">Tentar de novo</button></div>';

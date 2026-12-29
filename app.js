@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// app.js — Gestão Armazém v7.03
+// app.js — Gestão Armazém v7.04
 // Núcleo da aplicação: cache em memória, fila offline/sync, navegação (nav),
 // administração, temas, calculadora de peso, Web Share Target, arranque
 // (DOMContentLoaded) e registo do Service Worker.
@@ -180,9 +180,9 @@ async function syncQueue() {
     } finally {
         isSyncing = false; // garante reset mesmo se ocorrer excepção inesperada
     }
-    updateOfflineBanner();
     if (failed.length < q.length) {
         const synced = q.length - failed.length;
+        _showOfflineSyncedBanner(synced);
         showToast(`${synced} alteração(ões) sincronizada(s)`);
         // Invalida cache e refresca para limpar _tmp_ IDs
         invalidateCache('stock');
@@ -208,8 +208,36 @@ async function apiFetch(url, opts = {}) {
     return res;
 }
 
+let _syncBannerTimer = null;
+
+function _showOfflineSyncedBanner(synced) {
+    const banner = $id('offline-banner');
+    if (!banner) { updateOfflineBanner(); return; }
+    clearTimeout(_syncBannerTimer);
+    document.body.classList.remove('is-offline');
+    if (!banner._origHtml) banner._origHtml = banner.innerHTML;
+    const chk = typeof motionCheckmarkSvg === 'function' ? motionCheckmarkSvg(15, false) : '✓';
+    banner.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px">${chk} ${synced} alteração(ões) sincronizada(s)</span>`;
+    banner.classList.remove('is-sync-leaving');
+    banner.classList.add('is-synced');
+    _syncBannerTimer = setTimeout(() => {
+        banner.classList.add('is-sync-leaving');
+        _syncBannerTimer = setTimeout(() => {
+            banner.classList.remove('is-synced', 'is-sync-leaving');
+            if (banner._origHtml) banner.innerHTML = banner._origHtml;
+            updateOfflineBanner();
+        }, 270);
+    }, 1300);
+}
+
 function updateOfflineBanner() {
+    const banner    = $id('offline-banner');
     const isOffline = !navigator.onLine;
+    if (isOffline && banner?.classList.contains('is-synced')) {
+        clearTimeout(_syncBannerTimer);
+        banner.classList.remove('is-synced', 'is-sync-leaving');
+        if (banner._origHtml) banner.innerHTML = banner._origHtml;
+    }
     document.body.classList.toggle('is-offline', isOffline);
     const q       = queueLoad();
     const countEl = $id('offline-pending-count');
@@ -853,6 +881,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Delete confirm — chamado pelo openDeleteModal via _deleteProductCallback
     window._deleteProductCallback = async (id, item) => {
         if (!requireManagerAccess()) return;
+        const cardEl = document.querySelector(`#stock-list [data-id="${CSS.escape(id)}"]`);
+        if (cardEl && typeof motionDestructiveCollapse === 'function') {
+            await new Promise(resolve => motionDestructiveCollapse(cardEl, resolve));
+        }
         delete cache.stock.data[id];
         renderList(window._searchInputEl?.value || '', false);
         renderDashboard();
@@ -899,13 +931,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 const res = await apiFetch(`${BASE_URL}/stock.json`, { method:'POST', body:JSON.stringify(payload) });
                 if (!cache.stock.data) cache.stock.data = {};
                 if (typeof _indexStockItem === 'function') _indexStockItem(payload);
-                if (res) { const r = await res.json(); if (r?.name) cache.stock.data[r.name] = payload; }
-                else { cache.stock.data[`_tmp_${Date.now()}`] = payload; }
+                let newId = null;
+                if (res) { const r = await res.json(); if (r?.name) { newId = r.name; cache.stock.data[newId] = payload; } }
+                else { newId = `_tmp_${Date.now()}`; cache.stock.data[newId] = payload; }
                 renderDashboard();
                 setUnitSelector('inp', 'un');
-                showToast('Produto Registado!'); nav('view-search'); e.target.reset();
-            } catch(_e) { invalidateCache('stock'); showToast('Erro ao registar produto','error'); }
-            finally { btn.disabled = false; }
+                if (typeof motionButtonDone === 'function') await motionButtonDone(btn, 'Registado', { holdMs: 750, waitMs: 360 });
+                showToast('Produto Registado!');
+                nav('view-search');
+                e.target.reset();
+                if (newId && typeof motionArrive === 'function') {
+                    requestAnimationFrame(() => {
+                        const el = document.querySelector(`#stock-list [data-id="${CSS.escape(newId)}"]`);
+                        if (el) motionArrive(el);
+                    });
+                }
+            } catch(_e) { invalidateCache('stock'); if (typeof motionShake === 'function') motionShake(btn); showToast('Erro ao registar produto','error'); btn.disabled = false; }
         };
         checkDuplicateCodigo(codigo, doSave);
     });
@@ -943,14 +984,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 _bulkCount++;
                 _updateBulkCounter();
                 _saveZoneToHistory(zona);
+                if (typeof motionButtonDone === 'function') motionButtonDone(btn, 'Adicionado', { holdMs: 650 });
+                else btn.disabled = false;
                 showToast(`${payload.codigo} adicionado ao lote!`);
-                $id('bulk-codigo').value = '';
+                const codInp = $id('bulk-codigo');
+                codInp.value = '';
                 $id('bulk-nome').value   = '';
                 $id('bulk-qtd').value    = '1';
                 $id('bulk-notas').value  = '';
-                $id('bulk-codigo').focus();
-            } catch(_e) { invalidateCache('stock'); showToast('Erro ao adicionar ao lote','error'); }
-            finally { btn.disabled = false; }
+                codInp.focus();
+                if (typeof motionFieldOk === 'function') motionFieldOk(codInp);
+            } catch(_e) { invalidateCache('stock'); if (typeof motionShake === 'function') motionShake(btn); showToast('Erro ao adicionar ao lote','error'); btn.disabled = false; }
         };
         checkDuplicateCodigo(codigo, doSave);
     });
@@ -992,7 +1036,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof _invalidateSortedCache === 'function') _invalidateSortedCache();
         btn.textContent = 'A guardar...';
         modalClose('edit-modal');
-        renderList(window._searchInputEl?.value || '', false);
+        await renderList(window._searchInputEl?.value || '', false);
+        const editedCard = document.querySelector(`#stock-list [data-id="${CSS.escape(id)}"] .sdc, #stock-list [data-id="${CSS.escape(id)}"] .item-card`);
+        if (editedCard && typeof motionPulseRow === 'function') motionPulseRow(editedCard);
         try {
             await apiFetch(`${BASE_URL}/stock/${id}.json`, { method:'PATCH', body:JSON.stringify(updated) });
             // Só após PATCH confirmado: regista saída se a quantidade desceu.
@@ -1017,16 +1063,24 @@ document.addEventListener('DOMContentLoaded', () => {
     $id('form-worker')?.addEventListener('submit', async e => {
         e.preventDefault();
         if (!requireManagerAccess()) return;
+        const btn  = e.target.querySelector('button[type=submit]');
         const nome = $id('worker-name').value.trim().toUpperCase();
-        if (!nome) return;
+        if (!nome) { if (typeof motionShake === 'function') motionShake($id('worker-name')); return; }
         try {
             const res = await apiFetch(`${BASE_URL}/funcionarios.json`, { method:'POST', body:JSON.stringify({nome}) });
             if (!cache.funcionarios.data) cache.funcionarios.data = {};
-            if (res) { const r = await res.json(); if (r?.name) cache.funcionarios.data[r.name] = {nome}; }
-            else { cache.funcionarios.data[`_tmp_${Date.now()}`] = {nome}; }
+            let newWid = null;
+            if (res) { const r = await res.json(); if (r?.name) { newWid = r.name; cache.funcionarios.data[newWid] = {nome}; } }
+            else { newWid = `_tmp_${Date.now()}`; cache.funcionarios.data[newWid] = {nome}; }
             $id('worker-name').value = '';
-            renderWorkers(); showToast('Funcionário adicionado');
-        } catch(_e) { invalidateCache('funcionarios'); showToast('Erro ao adicionar funcionário','error'); }
+            if (typeof motionButtonDone === 'function') motionButtonDone(btn, 'Adicionado', { holdMs: 800 });
+            await renderWorkers();
+            if (newWid && typeof motionArrive === 'function') {
+                const row = document.querySelector(`#workers-list [data-worker-id="${CSS.escape(newWid)}"]`);
+                if (row) motionArrive(row);
+            }
+            showToast('Funcionário adicionado');
+        } catch(_e) { invalidateCache('funcionarios'); if (typeof motionShake === 'function') motionShake(btn); showToast('Erro ao adicionar funcionário','error'); }
     });
 
     // Form: Registar Ferramenta
@@ -1035,8 +1089,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!requireManagerAccess()) return;
         const rawNum = ($id('reg-tool-num')?.value || '').replace(/\D/g, '');
         let   nome   = $id('reg-tool-name').value.trim().toUpperCase();
+        const btn = e.target.querySelector('button[type=submit]');
         if (!nome) {
             showToast('Nome obrigatório', 'error');
+            if (typeof motionShake === 'function') motionShake($id('reg-tool-name'));
             $id('reg-tool-name')?.focus();
             return;
         }
@@ -1044,6 +1100,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let numero = rawNum;
         if (numero && (numero.length < 3 || numero.length > 4)) {
             showToast('O nº da ferramenta deve ter 3 ou 4 dígitos', 'error');
+            if (typeof motionShake === 'function') motionShake($id('reg-tool-num'));
             $id('reg-tool-num')?.focus();
             return;
         }
@@ -1062,6 +1119,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const dup = _findDuplicateToolNum(numero);
             if (dup) {
                 showToast(`Já existe uma ferramenta com o nº ${numero} (${_toolDisplayLabel(dup.tool)})`, 'error');
+                if (typeof motionShake === 'function') motionShake($id('reg-tool-num'));
                 $id('reg-tool-num')?.focus();
                 return;
             }
@@ -1071,11 +1129,17 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await apiFetch(`${BASE_URL}/ferramentas.json`, { method: 'POST', body: JSON.stringify(payload) });
             if (!cache.ferramentas.data) cache.ferramentas.data = {};
-            if (res) { const r = await res.json(); if (r?.name) cache.ferramentas.data[r.name] = payload; }
-            else { cache.ferramentas.data[`_tmp_${Date.now()}`] = payload; }
+            let newTid = null;
+            if (res) { const r = await res.json(); if (r?.name) { newTid = r.name; cache.ferramentas.data[newTid] = payload; } }
+            else { newTid = `_tmp_${Date.now()}`; cache.ferramentas.data[newTid] = payload; }
             if ($id('reg-tool-num')) $id('reg-tool-num').value = '';
             $id('reg-tool-name').value = '';
-            renderAdminTools(); renderTools(); renderDashboard();
+            if (typeof motionButtonDone === 'function') motionButtonDone(btn, 'Registada', { holdMs: 800 });
+            await renderAdminTools(); renderTools(); renderDashboard();
+            if (newTid && typeof motionArrive === 'function') {
+                const row = document.querySelector(`#admin-tools-list [data-tool-id="${CSS.escape(newTid)}"]`);
+                if (row) motionArrive(row);
+            }
             showToast(numero ? `Ferramenta #${numero} registada` : 'Ferramenta registada');
         } catch(_e) { invalidateCache('ferramentas'); showToast('Erro ao registar ferramenta', 'error'); }
     });
@@ -1102,8 +1166,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // SW_EXPECTED_VERSION deve bater certo com SW_VERSION em sw.js, senão o
 // client deteta sempre "SW desactualizado" e fica em loop de update.
 // SW_SCRIPT_URL tem de mudar de query string ou o browser não re-baixa o SW.
-const SW_EXPECTED_VERSION = 'hiperfrio-v7.03';
-const SW_SCRIPT_URL = 'sw.js?v=7.03';
+const SW_EXPECTED_VERSION = 'hiperfrio-v7.04';
+const SW_SCRIPT_URL = 'sw.js?v=7.04';
 
 if ('serviceWorker' in navigator) {
     // Forçar limpeza de SW desactualizados

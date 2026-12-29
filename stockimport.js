@@ -510,8 +510,8 @@ async function siApply() {
         // 6) Refrescar UI
         cache.stock.data = fresh;
         cache.stock.lastFetch = Date.now();
-        try { renderList(window._searchInputEl?.value || '', true); } catch (_) {}
-        try { renderDashboard(); } catch (_) {}
+        try { renderList(window._searchInputEl?.value || '', true); } catch (e) { console.warn('[stockimport] refresh stock:', e?.message); }
+        try { renderDashboard(); } catch (e) { console.warn('[stockimport] refresh dashboard:', e?.message); }
 
         _siRenderDone({ plan, createdOk: createdOk.length, createdFail, movOk, drops: drops.length });
     } catch (e) {
@@ -528,13 +528,14 @@ async function siApply() {
 function _siRenderDone({ plan, createdOk, createdFail, movOk, drops }) {
     const prev = $id('si-preview');
     if (!prev) return;
-    let html = `<div class="si-done">
-        <div class="si-done-title">✓ Importação concluída</div>
+    const chkSvg = typeof motionCheckmarkSvg === 'function' ? motionCheckmarkSvg(22, true) : '✓';
+    let html = `<div class="si-done motion-arrive">
+        <div class="si-done-title">${chkSvg}<span>Importação concluída</span></div>
         <ul class="si-done-list">
-            <li><strong>${plan.updates.length}</strong> quantidades atualizadas</li>
-            <li><strong>${createdOk}</strong> artigos novos criados <span class="si-muted">(sem localização — filtra por «Sem local» no Stock)</span></li>
-            <li><strong>${drops}</strong> saídas registadas nos relatórios (${plan.saidaTotal} un)</li>
-            <li><strong>${plan.review.length}</strong> linhas por rever ou ignoradas (não alteradas)</li>
+            <li><strong data-si-cnt="${plan.updates.length}">${plan.updates.length}</strong> quantidades atualizadas</li>
+            <li><strong data-si-cnt="${createdOk}">${createdOk}</strong> artigos novos criados <span class="si-muted">(sem localização — filtra por «Sem local» no Stock)</span></li>
+            <li><strong data-si-cnt="${drops}">${drops}</strong> saídas registadas nos relatórios (${plan.saidaTotal} un)</li>
+            <li><strong data-si-cnt="${plan.review.length}">${plan.review.length}</strong> linhas por rever ou ignoradas (não alteradas)</li>
         </ul>`;
     if (createdFail.length) {
         html += `<p class="si-note si-note-warn">Não foi possível criar: ${createdFail.map(escapeHtml).join(', ')}. As quantidades já estão gravadas; importa de novo para criar estas.</p>`;
@@ -544,5 +545,8 @@ function _siRenderDone({ plan, createdOk, createdFail, movOk, drops }) {
     }
     html += `<div class="si-actions"><button type="button" class="btn-primary" onclick="renderStockImport()">Nova importação</button></div></div>`;
     prev.innerHTML = html;
+    if (typeof motionCountUp === 'function') {
+        prev.querySelectorAll('[data-si-cnt]').forEach(el => motionCountUp(el, parseInt(el.dataset.siCnt, 10) || 0));
+    }
     showToast('Importação concluída');
 }

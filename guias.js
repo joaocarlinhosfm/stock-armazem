@@ -416,9 +416,9 @@ async function saveGuia() {
     const data    = $id('guia-data').value;
     const tecnico = $id('guia-tecnico').value.trim();
 
-    if (!numero)  { showToast('Indica o número da guia', 'error'); return; }
-    if (!tecnico) { showToast('Indica o técnico', 'error'); return; }
-    if (!data)    { showToast('Indica a data', 'error'); return; }
+    if (!numero)  { if (typeof motionShake === 'function') motionShake($id('guia-numero'));  showToast('Indica o número da guia', 'error'); return; }
+    if (!tecnico) { if (typeof motionShake === 'function') motionShake($id('guia-tecnico')); showToast('Indica o técnico', 'error'); return; }
+    if (!data)    { if (typeof motionShake === 'function') motionShake($id('guia-data'));    showToast('Indica a data', 'error'); return; }
 
     const linhaEls = document.querySelectorAll('#guia-linhas-wrap .guia-linha');
     const linhas = {};
@@ -449,13 +449,20 @@ async function saveGuia() {
             method: 'POST',
             body: JSON.stringify(payload),
         });
+        let newGuiaId = null;
         if (res) {
             const r = await res.json();
-            if (r?.name) { _guiasCache.data[r.name] = payload; }
+            if (r?.name) { newGuiaId = r.name; _guiasCache.data[newGuiaId] = payload; }
         }
+        const saveBtn = document.querySelector('#guia-modal .btn-primary');
+        if (saveBtn && typeof motionButtonDone === 'function') await motionButtonDone(saveBtn, 'Guia criada', { holdMs: 650, waitMs: 320 });
         showToast('Guia criada ✓', 'success');
         closeGuiaModal();
-        renderGuias();
+        await renderGuias();
+        if (newGuiaId && typeof motionArrive === 'function') {
+            const card = document.querySelector(`#guias-list .guia-card[data-guia-id="${CSS.escape(newGuiaId)}"]`);
+            if (card) motionArrive(card);
+        }
         updateGuiasCount();
         renderDashboard();
     } catch(e) {
@@ -577,6 +584,8 @@ async function toggleLinhaRecolhida(gid, lid, makeRecolhido) {
                 const disponivel = Number(stockItem.quantidade) || 0;
                 const necessario = Number(l.quantidade) || 0;
                 if (disponivel < necessario) {
+                    const rowEl = document.querySelector(`[data-guia-linha="${CSS.escape(gid + ':' + lid)}"]`);
+                    if (rowEl && typeof motionShake === 'function') motionShake(rowEl);
                     showToast(`Stock insuficiente (${disponivel} disponíveis, ${necessario} pedidos)`, 'error');
                     return;
                 }
@@ -679,6 +688,18 @@ async function toggleLinhaRecolhida(gid, lid, makeRecolhido) {
                     body: JSON.stringify({ status: 'separado', separadoEm: g.separadoEm }),
                 });
                 showToast('Guia separada ✓', 'success');
+                // Pausa de leitura: badge transita para Separada ✓, segura 450ms e colapsa o cartão
+                const cardEl = document.querySelector(`#guias-list .guia-card[data-guia-id="${CSS.escape(gid)}"]`);
+                if (cardEl && typeof motionCollapse === 'function' && !(typeof prefersReducedMotion === 'function' && prefersReducedMotion())) {
+                    cardEl.classList.add('is-completing');
+                    const badgeEl = cardEl.querySelector('.guia-badge');
+                    if (badgeEl) {
+                        badgeEl.className = 'guia-badge guia-badge-separado';
+                        if (typeof motionRollText === 'function') motionRollText(badgeEl, 'Separada ✓', 'up');
+                        else badgeEl.textContent = 'Separada ✓';
+                    }
+                    await new Promise(resolve => setTimeout(() => motionCollapse(cardEl, resolve), 450));
+                }
             } catch(e) { console.warn('[Guias] falha status separado:', e?.message); }
         }
 

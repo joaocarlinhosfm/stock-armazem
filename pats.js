@@ -1241,6 +1241,7 @@ async function savePat() {
     if (!/^\d{6}$/.test(numero)) {
         hint.textContent = 'O Nº PAT deve ter exactamente 6 dígitos.';
         hint.style.color = 'var(--danger)';
+        if (typeof motionShake === 'function') motionShake($id('pat-numero'));
         $id('pat-numero').focus();
         return;
     }
@@ -1255,6 +1256,7 @@ async function savePat() {
         if (duplicadoLocal) {
             hint.textContent = `PAT ${numero} já está registada (${duplicadoLocal.estabelecimento || 'sem estabelecimento'}).`;
             hint.style.color = 'var(--danger)';
+            if (typeof motionShake === 'function') motionShake($id('pat-numero'));
             $id('pat-numero').focus();
             return;
         }
@@ -1303,8 +1305,12 @@ async function savePat() {
             if (_patCache.data?.[editId]) {
                 _patCache.data[editId] = { ..._patCache.data[editId], ...patchPayload };
             }
+            const saveBtn = document.querySelector('#pat-modal .btn-primary');
+            if (saveBtn && typeof motionButtonDone === 'function') await motionButtonDone(saveBtn, 'Guardada', { holdMs: 650, waitMs: 320 });
             closePatModal();
-            renderPats();
+            await renderPats();
+            const editedPat = document.querySelector(`#pat-list .pat-card[data-pat-id="${CSS.escape(editId)}"]`);
+            if (editedPat && typeof motionPulseRow === 'function') motionPulseRow(editedPat);
             showToast(`PAT ${numero} actualizada`);
         } catch(_e) { showToast('Erro ao guardar edição', 'error'); }
     } else {
@@ -1327,14 +1333,22 @@ async function savePat() {
                 body: JSON.stringify(payload),
             });
             if (!_patCache.data) _patCache.data = {};
+            let newPatId = null;
             if (res) {
                 const r = await res.json();
-                if (r?.name) _patCache.data[r.name] = payload;
+                if (r?.name) { newPatId = r.name; _patCache.data[newPatId] = payload; }
             } else {
-                _patCache.data[`_tmp_pat_${Date.now()}`] = payload;
+                newPatId = `_tmp_pat_${Date.now()}`;
+                _patCache.data[newPatId] = payload;
             }
+            const saveBtn = document.querySelector('#pat-modal .btn-primary');
+            if (saveBtn && typeof motionButtonDone === 'function') await motionButtonDone(saveBtn, 'Registada', { holdMs: 650, waitMs: 320 });
             closePatModal();
-            renderPats();
+            await renderPats();
+            if (newPatId && typeof motionArrive === 'function') {
+                const el = document.querySelector(`#pat-list .pat-card[data-pat-id="${CSS.escape(newPatId)}"]`);
+                if (el) motionArrive(el);
+            }
             showToast(res ? `PAT ${numero} registada!` : `PAT ${numero} guardada offline`);
         } catch(_e) { showToast('Erro ao guardar pedido', 'error'); }
     }
@@ -1571,6 +1585,10 @@ async function apagarPat(id) {
                 // Guardar snapshot antes de apagar — garante que a PAT é contada no relatório
                 if (pat) await _relSalvarPatAntesDeApagar(pat);
                 await apiFetch(`${BASE_URL}/pedidos/${id}.json`, { method: 'DELETE' });
+                const cardEl = document.querySelector(`#pat-list .pat-card[data-pat-id="${CSS.escape(id)}"]`);
+                if (cardEl && typeof motionDestructiveCollapse === 'function') {
+                    await new Promise(resolve => motionDestructiveCollapse(cardEl, resolve));
+                }
                 if (_patCache.data) delete _patCache.data[id];
                 renderPats();
                 updatePatCount();

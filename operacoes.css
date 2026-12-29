@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   operacoes.css — Gestão Armazém v7.03
+   operacoes.css — Gestão Armazém v7.04
    Pedidos PAT, Mapa Leaflet + Pin Sheet, Encomendas, Guias Técnicos,
    Clientes, Importar Stock e Definições OCR (escala unificada 4px).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3470,4 +3470,16 @@
     outline-offset: 2px;
     transform: scale(1.16);
     transition: transform 180ms cubic-bezier(.22,.8,.2,1);
+}
+
+/* ── Conclusão de Guia + Assinatura de Importação Excel (v7.04) ──────────── */
+.guia-card.is-completing {
+    border-color: rgba(16, 185, 129, 0.55) !important;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    transition: border-color 180ms ease, box-shadow 220ms ease;
+}
+.si-done-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }

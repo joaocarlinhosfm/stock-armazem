@@ -611,11 +611,18 @@ async function relFecharMes() {
         }
     }
     const btn = $id('rel-fechar-btn');
+    const origFecharHtml = ico('save', { size: 13, strokeWidth: 2.1 }) + ' Fechar mês';
     if (btn) { btn.disabled = true; btn.textContent = 'A guardar...'; }
     const snap = await _guardarSnapshot(mesKey);
-    if (btn) { btn.disabled = false; btn.innerHTML = ico('save', { size: 13, strokeWidth: 2.1 }) + ' Fechar mês'; }
-    if (snap) { showToast(`Relatório de ${_mesLabel(mesKey)} guardado!`); renderRelatorio(); }
-    else       { showToast('Erro ao guardar relatório', 'error'); }
+    if (snap) {
+        if (btn && typeof motionButtonDone === 'function') motionButtonDone(btn, 'Guardado', { restoreHtml: origFecharHtml, holdMs: 1000 });
+        else if (btn) { btn.disabled = false; btn.innerHTML = origFecharHtml; }
+        showToast(`Relatório de ${_mesLabel(mesKey)} guardado!`);
+        renderRelatorio();
+    } else {
+        if (btn) { btn.disabled = false; btn.innerHTML = origFecharHtml; if (typeof motionShake === 'function') motionShake(btn); }
+        showToast('Erro ao guardar relatório', 'error');
+    }
 }
 
 // ── Navegação de mês e período ────────────────────────────────────────────
@@ -1538,11 +1545,15 @@ async function exportRelatorioExcel() {
         const safePeriod = String(snap.mes || 'relatorio').replace(/[^a-z0-9_-]/gi, '');
         XLSX.writeFile(wb, `gestao-armazem-relatorio-${safePeriod}.xlsx`);
         showToast('Relatório exportado para Excel');
+        if (btn && typeof motionButtonDone === 'function') {
+            motionButtonDone(btn, 'Exportado', { restoreHtml: origHtml, holdMs: 1000 });
+        }
     } catch (e) {
         console.error('[Relatório] erro exportação Excel:', e);
+        if (btn && typeof motionShake === 'function') motionShake(btn);
         showToast('Erro ao exportar Excel', 'error');
     } finally {
-        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        if (btn && !btn.classList.contains('motion-btn-done')) { btn.disabled = false; btn.innerHTML = origHtml; }
     }
 }
 

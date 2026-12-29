@@ -1,12 +1,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// motion.js — Gestão Armazém v7.03
-// Motor ligeiro de micro-interações (D3Motion):
-//   • prefersReducedMotion()       — respeita acessibilidade do sistema
-//   • motionRollText(el, next)     — substituição local de rótulo/dígito com clip
-//   • motionCollapse(el, onDone)   — saída suave de cartão (cancelável)
-//   • motionAttachSlider(...)      — indicador deslizante partilhado (abas/menus)
-//   • motionDeckStep(el, dir)      — transição direcional de baralho (Inventário)
-//   • motionPulseRow(el)           — confirmação visual discreta in-place
+// motion.js — Gestão Armazém v7.04
+// Motor ligeiro de micro-interações e animações de conclusão (D3Motion):
+//   • prefersReducedMotion()          — respeita acessibilidade do sistema
+//   • motionCheckmarkSvg(size, ring)  — visto SVG desenhado por traço
+//   • motionRollText(el, next, dir)   — substituição local de rótulo/dígito
+//   • motionButtonDone(btn, lbl, opt) — botão 3-estados na mesma largura
+//   • motionRefreshDone(btn)          — morph Refresh → ✓ verde
+//   • motionShake(el)                 — travão táctil de erro / validação
+//   • motionArrive(el)                — chegada visível de item criado/movido
+//   • motionCollapse(el, onDone)      — colapso suave de cartão
+//   • motionDestructiveCollapse(...)  — sinal vermelho curto + colapso limpo
+//   • motionCountUp(el, target, opt)  — contagem até ao valor final
+//   • motionFieldOk(el)               — pulso verde discreto em campo pronto
+//   • motionAttachSlider(...)         — indicador deslizante partilhado
+//   • motionDeckStep(el, dir)         — baralho direcional (Inventário)
+//   • motionPulseRow(el)              — confirmação discreta in-place
 //
 // Zero dependências externas. Carregado logo após utils.js.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17,6 +25,19 @@ const _MOTION_MQ = typeof window !== 'undefined' && window.matchMedia
 
 function prefersReducedMotion() {
     return !!(_MOTION_MQ && _MOTION_MQ.matches);
+}
+
+// ── 0. SVG Checkmark desenhado por traço (stroke-dashoffset) ────────────────
+function motionCheckmarkSvg(size = 15, ring = false) {
+    if (ring) {
+        return `<svg class="motion-chk-svg is-ring" width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" aria-hidden="true">` +
+            `<circle class="motion-chk-ring" cx="18" cy="18" r="15.5" stroke="currentColor" stroke-width="2.4"/>` +
+            `<path class="motion-chk-path" d="M11 18.5L15.8 23.2L25.5 13.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+            `</svg>`;
+    }
+    return `<svg class="motion-chk-svg" width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" aria-hidden="true">` +
+        `<path class="motion-chk-path" d="M3.5 9.5L7.3 13.3L14.8 5.2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `</svg>`;
 }
 
 // ── 1. Local Rolling Text (preserva largura estável e recorta à linha) ──────
@@ -31,7 +52,6 @@ function motionRollText(el, nextText, dir = 'up') {
         return;
     }
 
-    // Cancela roll anterior em curso (cliques rápidos)
     if (el._mRollTimer) {
         clearTimeout(el._mRollTimer);
         el._mRollTimer = null;
@@ -60,7 +80,104 @@ function motionRollText(el, nextText, dir = 'up') {
     }, 250);
 }
 
-// ── 2. Colapso Suave de Cartão (PAT levantada, ferramenta devolvida, guia) ──
+// ── 2. Botão 3-Estados (mantém largura, desenha ✓ verde, repõe limpo) ───────
+function motionButtonDone(btn, label = 'Guardado', opts = {}) {
+    if (!btn) return Promise.resolve();
+    const holdMs = opts.holdMs ?? 900;
+    const waitMs = opts.waitMs ?? 0;
+
+    if (btn._mDoneTimer) {
+        clearTimeout(btn._mDoneTimer);
+        btn._mDoneTimer = null;
+    }
+
+    const origHtml = opts.restoreHtml !== undefined
+        ? opts.restoreHtml
+        : (btn._mOrigHtml !== undefined ? btn._mOrigHtml : btn.innerHTML);
+    btn._mOrigHtml = origHtml;
+
+    const w = Math.round(btn.getBoundingClientRect().width);
+    if (w > 0 && !btn.style.minWidth) btn.style.minWidth = w + 'px';
+
+    btn.classList.add('motion-btn-done');
+    btn.disabled = true;
+    btn.innerHTML = `<span class="motion-btn-done-inner">${motionCheckmarkSvg(15, false)}<span>${escapeHtml(label)}</span></span>`;
+
+    if (navigator.vibrate && !prefersReducedMotion()) {
+        try { navigator.vibrate(10); } catch (_) {}
+    }
+
+    btn._mDoneTimer = setTimeout(() => {
+        btn._mDoneTimer = null;
+        btn.classList.remove('motion-btn-done');
+        btn.innerHTML = origHtml;
+        btn.style.minWidth = '';
+        btn.disabled = false;
+        delete btn._mOrigHtml;
+    }, prefersReducedMotion() ? Math.min(holdMs, 350) : holdMs);
+
+    if (waitMs > 0) {
+        return new Promise(resolve => setTimeout(resolve, prefersReducedMotion() ? 60 : waitMs));
+    }
+    return Promise.resolve();
+}
+
+// ── 3. Morph Refresh → ✓ verde (Stock & Dashboard) ──────────────────────────
+function motionRefreshDone(btn) {
+    if (!btn) return;
+    if (btn._mRefTimer) {
+        clearTimeout(btn._mRefTimer);
+        btn._mRefTimer = null;
+    }
+    const origHtml = btn._mRefOrigHtml !== undefined ? btn._mRefOrigHtml : btn.innerHTML;
+    btn._mRefOrigHtml = origHtml;
+
+    btn.classList.remove('spinning');
+    btn.classList.add('motion-refresh-done');
+    btn.innerHTML = motionCheckmarkSvg(17, false);
+
+    btn._mRefTimer = setTimeout(() => {
+        btn._mRefTimer = null;
+        btn.classList.remove('motion-refresh-done');
+        btn.innerHTML = origHtml;
+        delete btn._mRefOrigHtml;
+    }, prefersReducedMotion() ? 300 : 760);
+}
+
+// ── 4. Travão Táctil de Erro / Validação ────────────────────────────────────
+function motionShake(el) {
+    if (navigator.vibrate) {
+        try { navigator.vibrate([15, 40, 15]); } catch (_) {}
+    }
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove('motion-shake');
+    void el.offsetWidth;
+    el.classList.add('motion-shake');
+    clearTimeout(el._mShakeTimer);
+    el._mShakeTimer = setTimeout(() => el.classList.remove('motion-shake'), 260);
+}
+
+// ── 5. Chegada Visível de Item Criado / Movido na Lista ─────────────────────
+function motionArrive(el) {
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove('motion-arrive');
+    void el.offsetWidth;
+    el.classList.add('motion-arrive');
+    clearTimeout(el._mArriveTimer);
+    el._mArriveTimer = setTimeout(() => el.classList.remove('motion-arrive'), 1150);
+}
+
+// ── 6. Pulso Verde Discreto em Campo Pronto (Catalogar Lote) ────────────────
+function motionFieldOk(el) {
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove('motion-field-ok');
+    void el.offsetWidth;
+    el.classList.add('motion-field-ok');
+    clearTimeout(el._mFieldTimer);
+    el._mFieldTimer = setTimeout(() => el.classList.remove('motion-field-ok'), 420);
+}
+
+// ── 7. Colapso Suave de Cartão (PAT levantada, ferramenta devolvida, guia) ──
 function motionCollapse(el, onDone) {
     if (!el || !el.isConnected || prefersReducedMotion()) {
         if (typeof onDone === 'function') onDone();
@@ -89,7 +206,43 @@ function motionCollapse(el, onDone) {
     }, 270);
 }
 
-// ── 3. Indicador Deslizante Partilhado (abas horizontais & menus verticais) ─
+// ── 8. Colapso Destrutivo Limpo (sinal vermelho curto + colapso) ────────────
+function motionDestructiveCollapse(el, onDone) {
+    if (!el || !el.isConnected || prefersReducedMotion()) {
+        if (typeof onDone === 'function') onDone();
+        return;
+    }
+    el.classList.add('motion-del-flash');
+    setTimeout(() => motionCollapse(el, onDone), 120);
+}
+
+// ── 9. Contagem Suave até ao Valor Real (Inventário & Importação Excel) ─────
+function motionCountUp(el, target, opts = {}) {
+    if (!el) return;
+    const end    = Number(target) || 0;
+    const prefix = opts.prefix || '';
+    const suffix = opts.suffix || '';
+    const dur    = opts.duration || 360;
+    const isInt  = Number.isInteger(end);
+    const fmt    = v => prefix + (isInt ? Math.round(v) : (Math.round(v * 10) / 10)) + suffix;
+
+    if (prefersReducedMotion() || end === 0) {
+        el.textContent = fmt(end);
+        return;
+    }
+    const t0 = performance.now();
+    const tick = now => {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = fmt(end * eased);
+        if (p < 1) requestAnimationFrame(tick);
+        else el.textContent = fmt(end);
+    };
+    el.textContent = fmt(0);
+    requestAnimationFrame(tick);
+}
+
+// ── 10. Indicador Deslizante Partilhado (abas horizontais & menus verticais) ─
 const _motionSliders = new Set();
 
 function motionAttachSlider(container, itemSelector, opts = {}) {
@@ -184,7 +337,7 @@ function motionSyncSliders(instant = false) {
     });
 }
 
-// ── 4. Transição Direcional de Baralho (Inventário Guiado) ──────────────────
+// ── 11. Transição Direcional de Baralho (Inventário Guiado) ──────────────────
 function motionDeckStep(el, dir = 'next') {
     if (!el || prefersReducedMotion()) return;
     const cls = dir === 'prev' ? 'inv-deck-in-prev'
@@ -195,7 +348,7 @@ function motionDeckStep(el, dir = 'next') {
     el.classList.add(cls);
 }
 
-// ── 5. Pulso Local de Confirmação In-Place (Guias / Encomendas / Notas) ─────
+// ── 12. Pulso Local de Confirmação In-Place (Guias / Encomendas / Stock) ────
 function motionPulseRow(el) {
     if (!el || prefersReducedMotion()) return;
     el.classList.remove('motion-row-settled');
@@ -204,7 +357,7 @@ function motionPulseRow(el) {
     setTimeout(() => el.classList.remove('motion-row-settled'), 520);
 }
 
-// ── 6. Arranque automático (Sidebar, Admin & Resize) ────────────────────────
+// ── 13. Arranque automático (Sidebar, Admin, Notas & Resize) ────────────────
 document.addEventListener('DOMContentLoaded', () => {
     const sideList = document.querySelector('#side-menu .menu-items');
     if (sideList) {
@@ -214,6 +367,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (adminTabs) {
         motionAttachSlider(adminTabs, '.admin-tab', { mode: 'pill', trackHover: true });
     }
+
+    // Notas Rápidas: feedback imediato de risco progressivo ao concluir
+    const dashView = $id('view-dashboard');
+    if (dashView) {
+        dashView.addEventListener('click', e => {
+            const chk = e.target.closest('.dv4-nota-chk');
+            if (!chk || chk.disabled || prefersReducedMotion()) return;
+            const row = chk.closest('.dv4-nota-row');
+            if (row && !row.classList.contains('is-done')) {
+                row.classList.add('is-striking');
+                chk.classList.add('checked');
+                if (navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
+            }
+        }, true);
+    }
+
     let rTimer = null;
     window.addEventListener('resize', () => {
         clearTimeout(rTimer);

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   base.css — Gestão Armazém v7.03
+   base.css — Gestão Armazém v7.04
    Variáveis, reset, temas, layout global (header, sidebar, bottom-nav, FAB),
    login, formulários, botões, modais base, toasts e lightbox de imagem.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -1729,6 +1729,111 @@ body.is-offline #app-layout {
     100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
 }
 .motion-row-settled { animation: motionRowSettle 480ms cubic-bezier(.22,.8,.2,1); }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   D3MOTION COMPLETION ANIMATIONS (v7.04)
+   Botão 3-estados, visto SVG por traço, Refresh→✓, Chegada, Erro & Sync
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes motionChkDraw {
+    from { stroke-dashoffset: 26; }
+    to   { stroke-dashoffset: 0; }
+}
+@keyframes motionRingDraw {
+    from { stroke-dashoffset: 100; }
+    to   { stroke-dashoffset: 0; }
+}
+.motion-chk-svg { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+.motion-chk-path {
+    stroke-dasharray: 26;
+    stroke-dashoffset: 0;
+    animation: motionChkDraw 250ms cubic-bezier(.22,.8,.2,1) both;
+}
+.motion-chk-ring {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    transform-origin: center;
+    transform: rotate(-90deg);
+    animation: motionRingDraw 320ms cubic-bezier(.22,.8,.2,1) both;
+}
+.motion-chk-svg.is-ring .motion-chk-path {
+    animation-delay: 140ms;
+}
+
+.motion-btn-done {
+    background: var(--success) !important;
+    border-color: var(--success) !important;
+    color: #fff !important;
+    opacity: 1 !important;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+.motion-btn-done-inner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.motion-refresh-done {
+    border-color: var(--success) !important;
+    background: rgba(22, 163, 74, 0.12) !important;
+    color: var(--success) !important;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+/* Travão táctil horizontal para erros de validação / bloqueio */
+@keyframes motionShakeX {
+    0%, 100% { transform: translateX(0); }
+    22%      { transform: translateX(-5px); }
+    48%      { transform: translateX(5px); }
+    74%      { transform: translateX(-3px); }
+}
+.motion-shake {
+    animation: motionShakeX 220ms cubic-bezier(.4,0,.2,1);
+    border-color: var(--danger) !important;
+}
+
+/* Chegada visível de novo item ou transferência na lista */
+@keyframes motionArriveIn {
+    0%   { opacity: 0; transform: translateY(-8px) scale(0.99); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.28); }
+    35%  { opacity: 1; transform: translateY(0) scale(1); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18); }
+    100% { opacity: 1; transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+.motion-arrive {
+    animation: motionArriveIn 1050ms cubic-bezier(.22,.8,.2,1);
+}
+
+/* Sinal vermelho curto antes do colapso destrutivo */
+.motion-del-flash {
+    border-color: rgba(220, 38, 38, 0.55) !important;
+    background-color: rgba(220, 38, 38, 0.06) !important;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+/* Pulso verde discreto em campo pronto para o próximo código (Lote) */
+@keyframes motionFieldOkPulse {
+    0%   { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.35); border-color: var(--success); }
+    55%  { box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18); border-color: var(--success); }
+    100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+.motion-field-ok {
+    animation: motionFieldOkPulse 400ms cubic-bezier(.22,.8,.2,1);
+}
+
+/* Banner Offline → Sincronizado ✓ com recolha limpa */
+#offline-banner {
+    transition: background-color 220ms ease, color 220ms ease, transform 260ms cubic-bezier(.22,.8,.2,1), opacity 220ms ease;
+}
+#offline-banner.is-synced {
+    display: flex !important;
+    background: #15803d;
+    color: #f0fdf4;
+}
+#offline-banner.is-sync-leaving {
+    transform: translateY(-100%);
+    opacity: 0;
+}
 
 /* Respeito estrito por prefers-reduced-motion em toda a aplicação */
 @media (prefers-reduced-motion: reduce) {
